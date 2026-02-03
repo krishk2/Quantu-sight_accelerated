@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🔮 Stark - Quantum Jobs Dashboard</title>
+
+    <!-- Tailwind + Axios + Chart.js -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Particle Background -->
+    <script src="https://cdn.jsdelivr.net/npm/particles.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            background: #0d0b1a;
+            color: white;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        .card {
+            background: #1b1530;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.4);
+            transition: transform 0.2s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .status-running {
+            color: #00ff99;
+        }
+
+        .status-completed {
+            color: #66ccff;
+        }
+
+        .status-queued {
+            color: #ffcc00;
+        }
+
+        .status-error {
+            color: #ff4444;
+        }
+
+        .progress-bar {
+            height: 8px;
+            border-radius: 6px;
+            background: #32285a;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(to right, #00ffcc, #ff66cc);
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-top: 4px solid #00ffcc;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+
+        .loader {
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #4cafef;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .tab-btn {
+            padding: 0.5rem 1rem;
+            cursor: pointer;
+            color: #aaa;
+            transition: 0.3s;
+        }
+
+        .tab-btn.active {
+            color: #00ffcc;
+            border-bottom: 2px solid #00ffcc;
+        }
+
+        .tab-content {
+            min-height: 250px;
+        }
+
+        .banner {
+            padding: 10px;
+            background: #fff4cc;
+            color: #6a3e00;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            font-weight: 600;
+            border: 1px solid #e6c200;
+        }
+
+        /* Chatbot container */
+        #chatbot-container {
+            position: fixed;
+            bottom: 80px;
+            /* above button */
+            right: 20px;
+            width: 400px;
+            height: 600px;
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            z-index: 9999;
+        }
+
+        /* Rotation Status Styles */
+        .rotation-status {
+            transition: all 0.3s ease;
+        }
+
+        .rotation-status.ready {
+            border-color: #00ffcc;
+            color: #00ffcc;
+        }
+
+        .rotation-status.in-progress {
+            border-color: #ffcc00;
+            color: #ffcc00;
+            animation: pulse 1.5s infinite;
+        }
+
+        .rotation-status.failed {
+            border-color: #ff4444;
+            color: #ff4444;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        /* Button enhancements */
+        .rotate-button {
+            background: linear-gradient(45deg, #8b5cf6, #ec4899);
+            transition: all 0.3s ease;
+        }
+
+        .rotate-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+        }
+
+        .rotate-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Professional Toasts */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .toast {
+            background: rgba(27, 21, 48, 0.9);
+            backdrop-filter: blur(10px);
+            border-left: 4px solid;
+            color: white;
+            padding: 16px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 300px;
+            animation: slideIn 0.3s ease-out forwards;
+            font-size: 0.9rem;
+        }
+
+        .toast.success {
+            border-color: #10b981;
+        }
+
+        .toast.error {
+            border-color: #ef4444;
+        }
+
+        .toast.warning {
+            border-color: #f59e0b;
+        }
+
+        .toast.info {
+            border-color: #3b82f6;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(50px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes fadeOut {
+            to {
+                opacity: 0;
+                transform: translateX(50px);
+            }
+        }
+
+        /* Sleek Modal Loader */
+        .loader-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(13, 11, 26, 0.95);
+            z-index: 60;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(5px);
+        }
+
+        .atom-spinner {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: #00ffcc;
+            border-bottom-color: #ff66cc;
+            animation: spin 1.5s linear infinite;
+            position: relative;
+        }
+
+        .atom-spinner::before {
+            content: '';
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            right: 5px;
+            bottom: 5px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: #00ffcc;
+            animation: spin 2s linear infinite reverse;
+        }
+    </style>
+</head>
+
+<body class="bg-[#0b0f19] text-white font-sans">
+
+    <!-- Navigation Bar -->
+    <!-- Navbar -->
+    <nav class="fixed top-0 w-full z-50 glass-nav transition-all duration-300">
+        <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+            <!-- Logo -->
+            <a href="{{ url_for('home') }}" class="flex items-center gap-2 group">
+                <div
+                    class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-cyan-500/20 group-hover:shadow-cyan-500/40 transition-all">
+                    S
+                </div>
+                <span
+                    class="text-xl font-bold tracking-tight text-white group-hover:text-cyan-400 transition-colors">Stark</span>
+            </a>
+
+            <!-- Desktop Links -->
+            <div class="hidden md:flex items-center gap-8">
+                <a href="{{ url_for('home') }}"
+                    class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Home</a>
+                <a href="{{ url_for('dashboard') }}" class="text-sm font-medium text-cyan-400">Dashboard</a>
+                <a href="{{ url_for('quantum_jobs') }}"
+                    class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Jobs</a>
+                <a href="{{ url_for('local_sim') }}"
+                    class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Simulator</a>
+                <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+                    class="text-sm font-medium text-gray-400 hover:text-white transition-colors">ML Insights</a>
+            </div>
+
+            <!-- Login/User Action -->
+            <div class="flex items-center gap-4">
+            </div>
+
+            <!-- Login/Signup or User Profile -->
+            {% if user %}
+            <div class="flex items-center gap-3 cursor-pointer" onclick="toggleProfileSidebar()">
+                <div class="text-right hidden sm:block">
+                    <p class="text-sm font-bold text-white leading-tight">{{ user.name }}</p>
+                    <p class="text-xs text-gray-500 truncate max-w-[120px]" title="{{ user.id }}">ID: {{ user.id[:8]
+                        }}...</p>
+                </div>
+                {% if user.picture %}
+                <img src="{{ user.picture }}" alt="Profile" class="w-10 h-10 rounded-full border border-gray-600">
+                {% else %}
+                <div
+                    class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold border border-gray-600">
+                    {{ user.name[0] | upper }}
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <a href="/login"
+                class="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-lg transition flex items-center gap-2">
+                Login / Signup
+            </a>
+            {% endif %}
+
+            <!-- Settings Button (Still useful for quick actions, but profile has API key too) -->
+            <button onclick="openSettingsModal()"
+                class="text-gray-400 hover:text-white transition p-2 rounded-full hover:bg-gray-800" title="Settings">
+                ⚙️
+            </button>
+            <!-- Mobile Menu Button -->
+            <button id="mobile-menu-btn" class="md:hidden text-gray-300 hover:text-white">
+                <i data-feather="menu"></i>
+            </button>
+        </div>
+
+        <!-- Mobile Menu (Hidden) -->
+        <div id="mobile-menu"
+            class="hidden md:hidden bg-[#0b0e14]/95 backdrop-blur-xl border-b border-gray-800 absolute top-20 left-0 w-full p-6 flex flex-col gap-4 shadow-2xl">
+            <a href="{{ url_for('home') }}" class="text-gray-400 hover:text-white font-medium">Home</a>
+            <a href="{{ url_for('dashboard') }}" class="text-purple-400 font-bold">Dashboard</a>
+            <a href="{{ url_for('quantum_jobs') }}" class="text-gray-400 hover:text-white font-medium">Jobs</a>
+            <a href="{{ url_for('local_sim') }}" class="text-gray-400 hover:text-white font-medium">Simulator</a>
+            <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+                class="text-gray-400 hover:text-white font-medium">ML Insights</a>
+            {% if not user %}
+            <a href="/login"
+                class="text-center py-2 bg-gradient-to-r from-purple-600 to-blue-600 rounded-lg text-white font-bold">Login</a>
+            {% endif %}
+            {% if user %}
+            <div class="border-t border-gray-700 pt-4 mt-2 flex justify-between items-center">
+                <span class="text-gray-300">{{ user.name }}</span>
+                <a href="/logout" class="text-red-400 text-sm">Sign Out</a>
+            </div>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!-- Spacer for fixed nav -->
+    <div class="h-16"></div>
+
+    <div class="container mx-auto p-6 max-w-7xl pt-8">
+        <!-- Header (Refined) -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+            <div>
+                <h1
+                    class="text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-500 mb-1">
+                    Quantum Dashboard
+                </h1>
+                <p class="text-gray-400 text-sm">Real-time observability for IBM Quantum • <span id="last-synced"
+                        class="text-gray-500">Syncing...</span></p>
+            </div>
+
+            <!-- System Health & Credits -->
+            <div class="flex flex-col items-end gap-2 w-full md:w-auto">
+                <div class="flex gap-4 w-full md:w-auto justify-between md:justify-end">
+                    <div class="flex items-center gap-2 bg-[#161b2e] px-3 py-1.5 rounded-lg border border-gray-800">
+                        <span id="system-health-icon">⚫</span>
+                        <span id="system-health-text" class="text-gray-400 text-sm">Checking...</span>
+                    </div>
+                    <div class="flex items-center gap-2 bg-[#161b2e] px-3 py-1.5 rounded-lg border border-gray-800">
+                        <span id="credits-display" class="font-mono text-cyan-300 text-sm">Loading...</span>
+                    </div>
+                </div>
+                <button onclick="fetchJobs(true)"
+                    class="rotate-button bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white px-4 py-1.5 rounded-lg shadow-lg flex items-center gap-2 text-xs font-bold uppercase tracking-wide w-full md:w-auto justify-center">
+                    🔄 Sync Now
+                </button>
+            </div>
+        </header>
+
+        <!-- Particle Background -->
+        <div id="particles-js" class="absolute inset-0 -z-10"></div>
+
+        <!-- Banner -->
+        <div id="banner-area"></div>
+
+
+        <!-- Stats Grid -->
+        <div class="mb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- System Health -->
+                <div class="card text-center bg-[#161b2e]/60 border-gray-800 backdrop-blur-sm">
+                    <p class="text-3xl mb-2" id="system-health-icon-large">🟢</p>
+                    <p class="text-xs text-gray-500 uppercase font-bold tracking-wider">System Status</p>
+                    <p id="system-health-text-large" class="text-green-400 text-sm font-bold mt-1">Operational</p>
+                </div>
+                <!-- Success Rate -->
+                <div class="card text-center bg-[#161b2e]/60 border-gray-800 backdrop-blur-sm">
+                    <p class="text-3xl font-bold text-blue-400 mb-2" id="success-rate">--%</p>
+                    <p class="text-xs text-gray-500 uppercase font-bold tracking-wider">Success Rate</p>
+                    <p class="text-xs text-gray-600 mt-1">Global Reliability</p>
+                </div>
+                <!-- Top Backend -->
+                <div class="card text-center bg-[#161b2e]/60 border-gray-800 backdrop-blur-sm">
+                    <p class="text-xl font-bold text-purple-400 truncate px-2 mb-2 pt-1" id="top-backend">--</p>
+                    <p class="text-xs text-gray-500 uppercase font-bold tracking-wider">Top Backend</p>
+                    <p class="text-xs text-gray-600 mt-1">Most Frequent QPU</p>
+                </div>
+                <!-- Daily Activity -->
+                <div class="card text-center bg-[#161b2e]/60 border-gray-800 backdrop-blur-sm">
+                    <p class="text-3xl font-bold text-yellow-400 mb-2" id="daily-jobs">0</p>
+                    <p class="text-xs text-gray-500 uppercase font-bold tracking-wider">24h Activity</p>
+                    <p class="text-xs text-gray-600 mt-1">Daily Throughput</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Grid (Time Filter + Visualization) -->
+        <!-- Controls moved inline with charts or separate? Let's keep filters minimal -->
+
+        <!-- Filter Controls (Hidden/Collapsible or Minimal) -->
+        <!-- Filter Controls -->
+        <div class="flex justify-end gap-3 mb-6">
+            <select id="status-filter"
+                class="bg-[#1b1530] text-xs text-gray-300 px-3 py-1.5 rounded border border-gray-700 focus:border-cyan-500 outline-none">
+                <option value="all">All Statuses</option>
+                <option value="RUNNING">Running</option>
+                <option value="QUEUED">Queued</option>
+                <option value="ERROR">Error</option>
+                <option value="DONE">Completed</option>
+            </select>
+
+            <!-- Job limit filter -->
+            <select id="limit-filter" class="bg-[#1b1530] text-white px-3 py-2 rounded-lg border border-gray-600">
+                <option value="10">Recent 10 jobs</option>
+                <option value="15">Recent 15 jobs</option>
+                <option value="max">Maximum Jobs</option>
+            </select>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <!-- Status Overview -->
+            <div>
+                <h2 class="text-xl font-bold mb-4 flex items-center gap-2">📊 Status Overview</h2>
+                <div class="card p-4">
+                    <div class="h-[300px] w-full">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Timeline -->
+            <div>
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold flex items-center gap-2">📈 Performance Timeline</h2>
+                    <select id="trend-time-filter"
+                        class="bg-[#1b1530] text-xs text-white px-2 py-1 rounded border border-gray-600 focus:outline-none focus:border-cyan-500 transition">
+                        <option value="7">Last 7 Days</option>
+                        <option value="30">Last 30 Days</option>
+                        <option value="90">Last 90 Days</option>
+                        <option value="all" selected>All Time</option>
+                    </select>
+                </div>
+                <div class="card p-4">
+                    <div class="h-[300px] w-full">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Jobs -->
+        <h2 class="text-2xl font-bold mb-4">Recent Jobs</h2>
+        <div id="loader" class="flex justify-center items-center h-32">
+            <div class="spinner"></div>
+        </div>
+        <div id="jobs-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 hidden"></div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal"
+        class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-center z-[100]">
+        <div class="bg-[#161b2e] border border-gray-700 rounded-xl w-[90%] max-w-md p-6 shadow-2xl relative">
+            <h3 class="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                ⚙️ Settings
+            </h3>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">IBM Quantum API
+                        Token</label>
+                    <input type="password" id="ibm-token-input" placeholder="Enter your IBM Quantum API Token"
+                        class="w-full bg-[#0b0f19] border border-gray-700 rounded-lg px-4 py-3 text-white focus:border-cyan-500 focus:outline-none transition">
+                    <p class="text-xs text-gray-500 mt-2">Token is used to verify connectivity. It is not stored
+                        permanently in the browser.</p>
+                </div>
+
+                <div class="flex justify-end gap-3 mt-6">
+                    <button onclick="closeSettingsModal()"
+                        class="px-4 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition text-sm">Cancel</button>
+                    <button onclick="validateApiToken()" id="validate-btn"
+                        class="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-sm shadow-lg transition flex items-center gap-2">
+                        <span>Validate & Connect</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Profile Sidebar -->
+    <div id="profile-sidebar"
+        class="fixed inset-y-0 right-0 w-80 bg-[#161b2e] border-l border-gray-700 transform translate-x-full transition-transform duration-300 z-[60] shadow-2xl">
+        <div class="p-6 h-full flex flex-col">
+            <div class="flex justify-between items-center mb-8">
+                <h3 class="text-xl font-bold text-white">Profile</h3>
+                <button onclick="toggleProfileSidebar()" class="text-gray-400 hover:text-white">
+                    <span class="text-2xl">×</span>
+                </button>
+            </div>
+
+            <div class="flex flex-col items-center mb-8">
+                {% if user and user.picture %}
+                <img src="{{ user.picture }}" alt="Profile"
+                    class="w-24 h-24 rounded-full border-4 border-gray-800 mb-4">
+                {% elif user %}
+                <div
+                    class="w-24 h-24 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 flex items-center justify-center text-4xl text-white font-bold border-4 border-gray-800 mb-4">
+                    {{ user.name[0] | upper }}
+                </div>
+                {% endif %}
+                <h4 class="text-lg font-bold text-white">{{ user.name if user else 'Guest' }}</h4>
+                <p class="text-sm text-gray-500">{{ user.email if user else 'Not logged in' }}</p>
+                <div class="mt-2 px-3 py-1 bg-gray-800 rounded-full text-xs font-mono text-gray-400" title="User ID">
+                    {{ user.id if user else '---' }}
+                </div>
+            </div>
+
+            <!-- Profile Form -->
+            <div class="space-y-4 flex-1 overflow-y-auto">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Full Name</label>
+                    <input type="text" id="profile-name" value="{{ user.name if user else '' }}"
+                        class="w-full bg-[#0b0f19] border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none transition text-sm">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">IBM Quantum API
+                        Token</label>
+                    <div class="relative">
+                        <input type="password" id="profile-api-key" placeholder="Update your API Key"
+                            class="w-full bg-[#0b0f19] border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none transition text-sm pr-10">
+                        <button onclick="togglePasswordVisibility('profile-api-key')"
+                            class="absolute right-3 top-2 text-gray-400 hover:text-white">
+                            👁️
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-600 mt-1">Leave blank to keep current key.</p>
+                </div>
+
+                <div class="pt-4">
+                    <button onclick="updateProfile()" id="save-profile-btn"
+                        class="w-full bg-quantum-600 hover:bg-quantum-500 text-white font-bold py-2 px-4 rounded-lg transition shadow-lg flex justify-center items-center gap-2">
+                        <span>Save Changes</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mt-auto pt-6 border-t border-gray-800">
+                <a href="/logout"
+                    class="flex items-center gap-2 text-red-400 hover:text-red-300 transition text-sm font-medium">
+                    <span>🚪</span> Sign Out
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Job Modal (Updated) -->
+    <div id="job-modal"
+        class="hidden fixed inset-0 bg-black/80 backdrop-blur-md flex justify-center items-center z-[70] transition-opacity duration-300">
+        <div
+            class="bg-[#161b2e]/90 border border-white/10 rounded-2xl w-[90%] max-w-[650px] relative max-h-[90vh] overflow-y-auto overflow-visible shadow-2xl p-6 transform scale-100 transition-transform">
+
+            <!-- Sleek Loader Overlay -->
+            <div id="modal-loader" class="loader-overlay hidden rounded-2xl">
+                <div class="atom-spinner mb-4"></div>
+                <p class="text-cyan-400 font-bold animate-pulse text-lg">Fetching Quantum Data...</p>
+                <p class="text-gray-500 text-sm mt-2">Retrieving circuit & measurements</p>
+            </div>
+
+            <button onclick="closeModal()"
+                class="absolute top-4 right-4 text-gray-400 hover:text-white transition bg-white/5 hover:bg-white/10 rounded-full w-8 h-8 flex items-center justify-center">✕</button>
+            <h3 id="modal-title"
+                class="text-2xl font-bold mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
+                Job Details</h3>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-y-4 gap-x-8 mb-6 text-sm">
+                <div><span class="block text-xs font-bold text-gray-500 uppercase">Backend</span><span
+                        id="modal-backend" class="text-white font-mono"></span></div>
+                <div><span class="block text-xs font-bold text-gray-500 uppercase">Qubits</span><span id="modal-qubits"
+                        class="text-white"></span></div>
+                <div><span class="block text-xs font-bold text-gray-500 uppercase">Shots</span><span id="modal-shots"
+                        class="text-white"></span></div>
+                <div><span class="block text-xs font-bold text-gray-500 uppercase">User</span><span id="modal-user"
+                        class="text-white"></span></div>
+                <div class="col-span-2"><span class="block text-xs font-bold text-gray-500 uppercase">Program
+                        ID</span><span id="modal-program" class="text-gray-400 text-xs font-mono break-all"></span>
+                </div>
+            </div>
+
+            <div class="border-b border-gray-600 flex gap-6 mb-4 text-sm overflow-x-auto">
+                <button class="tab-btn active" data-tab="circuit">Circuit</button>
+                <button class="tab-btn" data-tab="histogram">Histogram</button>
+                <button class="tab-btn" data-tab="raw">Raw Data</button>
+            </div>
+
+            <div id="tab-circuit" class="tab-content">
+                <h4 class="mb-2 text-sm text-gray-200">Submitted Circuit</h4>
+                <div id="job-circuit-container" style="
+            overflow-x: auto; 
+            overflow-y: auto; 
+            max-width: 100%; 
+            max-height: 500px; 
+            border: 1px solid rgba(255,255,255,0.1); 
+            padding: 4px;
+            background-color: #1f1f2e;">
+                    <img id="job-circuit-img" src="" alt="Circuit diagram"
+                        style="display:block; width:auto; height:auto;" />
+                </div>
+            </div>
+
+            <div id="tab-histogram" class="tab-content hidden">
+                <h4 class="mb-2">Measurement Histogram</h4>
+                <canvas id="histogramChart"></canvas>
+            </div>
+
+            <div id="tab-raw" class="tab-content hidden">
+                <h4 class="mb-2 text-sm text-gray-200">Raw JSON Data</h4>
+                <pre id="job-raw-data"
+                    class="bg-[#0b0f19] p-4 rounded text-xs text-green-400 overflow-auto max-h-[400px] font-mono"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Chat Toggle Button -->
+    <button id="chat-toggle"
+        class="fixed bottom-6 right-6 bg-cyan-500 hover:bg-cyan-400 text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg z-50 text-2xl">
+        💬 </button>
+
+    <!-- Botpress Chatbot -->
+    <iframe id="chatbot-container" class="hidden"
+        src="https://cdn.botpress.cloud/webchat/v3.3/shareable.html?configUrl=https://files.bpcontent.cloud/2025/09/07/15/20250907153524-JY1YH785.json"
+        allow="microphone; camera"> </iframe>
+
+    <!-- Quantum Circuit Library for Client-Side Rendering -->
+    <script src="https://unpkg.com/quantum-circuit"></script>
+
+    <script>
+        // Toggle Mobile Menu
+        // Toggle Mobile Menu
+        const mobileBtn = document.getElementById('mobile-menu-btn');
+        if (mobileBtn) {
+            mobileBtn.addEventListener('click', () => {
+                document.getElementById('mobile-menu').classList.toggle('hidden');
+            });
+        }
+
+        // Particle Config
+        particlesJS("particles-js", {
+            particles: {
+                number: { value: 100 },
+                color: { value: "#00ffcc" },
+                shape: { type: "circle" },
+                opacity: { value: 0.5 },
+                size: { value: 3 },
+                line_linked: { enable: true, distance: 150, color: "#ff66cc", opacity: 0.4, width: 1 },
+                move: { enable: true, speed: 2 }
+            }
+        });
+
+        let statusChart, trendChart;
+        let allJobs = [];
+        let lastSyncedTime = Date.now();
+
+
+
+
+        // Notification system: Toasts
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            // Icons
+            const icons = {
+                success: '✅',
+                error: '❌',
+                warning: '⚠️',
+                info: 'ℹ️'
+            };
+
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `
+                <span class="text-xl">${icons[type] || 'ℹ️'}</span>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+
+            // Auto remove after 4 seconds
+            setTimeout(() => {
+                toast.style.animation = 'fadeOut 0.5s ease-out forwards';
+                toast.addEventListener('animationend', () => {
+                    toast.remove();
+                });
+            }, 4000);
+        }
+
+        // DEPRECATED: showNotification alias for backward compatibility
+        function showNotification(message, type = 'info') {
+            showToast(message, type);
+        }
+
+        // Date Formatting Utility
+        function formatDate(dateString) {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            if (isNaN(date.getTime())) return dateString;
+
+            return date.toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        // Service health monitoring
+        // Service health monitoring
+        async function checkServiceHealth() {
+            try {
+                const res = await axios.get("/api/debug/service-status");
+                const health = res.data;
+
+                if (!health.service_working && health.service_initialized) {
+                    // Update UI to show error (Passive)
+                    document.getElementById("system-health-icon").textContent = "🔴";
+                    document.getElementById("system-health-text").textContent = "Issues Detected";
+                    document.getElementById("system-health-text").className = "text-red-400 text-sm font-bold";
+                } else if (health.service_working) {
+                    document.getElementById("system-health-icon").textContent = "🟢";
+                    document.getElementById("system-health-text").textContent = "Operational";
+                    document.getElementById("system-health-text").className = "text-green-400 text-sm font-bold";
+                }
+
+                return health;
+            } catch (err) {
+                console.error('Health check failed:', err);
+                return null;
+            }
+        }
+
+
+
+        // Initialize system monitoring
+        async function initializeSystemMonitoring() {
+            // Check initial status
+            await checkServiceHealth();
+
+            // Set up periodic checks
+            setInterval(checkServiceHealth, 60000); // Health check every 1 minute
+        }
+
+        // ==================== JOB MANAGEMENT FUNCTIONS ====================
+
+        async function fetchJobs(force = false) {
+            document.getElementById("loader").classList.remove("hidden");
+            document.getElementById("jobs-container").classList.add("hidden");
+            document.getElementById("banner-area").innerHTML = "";
+
+            try {
+                const limit = document.getElementById("limit-filter").value;
+                const res = await axios.get(`/api/jobs?limit=${limit}`);
+                const payload = res.data;
+
+                if (payload.error) throw new Error(payload.error);
+
+                // Handle fallback mode
+                if (payload.fallback) {
+                    const banner = document.createElement("div");
+                    banner.className = "banner";
+                    banner.innerHTML = `
+                    ⚠️ API unavailable. Showing cached results 
+                    (last updated: ${new Date(payload.last_updated * 1000).toLocaleString()})
+                    (last updated: ${new Date(payload.last_updated * 1000).toLocaleString()})
+                `;
+                    document.getElementById("banner-area").appendChild(banner);
+                }
+
+                allJobs = payload.data || [];
+                updateJobStats(allJobs);
+                updateStatusChart(allJobs);
+                updateTrendChart(allJobs);
+                renderJobs();
+                updateLastSynced();
+                if (!force) showToast('Jobs loaded', 'success');
+                else showToast('Jobs synced successfully', 'success');
+
+            } catch (err) {
+                console.error("Error fetching jobs:", err);
+
+                // Check if it's an authentication error
+                if (err.response && err.response.status === 401) {
+                    showNotification('🔑 Authentication expired. Please check server logs.', 'warning');
+                } else {
+                    document.getElementById("loader").innerHTML = `
+                    <p class='text-red-400'>Failed to load jobs: ${err.message}</p>
+                `;
+                }
+            }
+        }
+
+        function updateJobStats(jobs) {
+            // 1. Success Rate
+            const total = jobs.length;
+            if (total === 0) {
+                document.getElementById("success-rate").textContent = "--%";
+                document.getElementById("top-backend").textContent = "--";
+                document.getElementById("daily-jobs").textContent = "0";
+                return;
+            }
+
+            const successful = jobs.filter(j => j.status === "DONE" || j.status === "COMPLETED").length;
+            const successRate = Math.round((successful / total) * 100);
+            document.getElementById("success-rate").textContent = `${successRate}%`;
+
+            // 2. Top Backend
+            const backendCounts = {};
+            jobs.forEach(j => {
+                const b = j.backend || "unknown";
+                backendCounts[b] = (backendCounts[b] || 0) + 1;
+            });
+            let topBackend = "--";
+            let maxCount = 0;
+            for (const [backend, count] of Object.entries(backendCounts)) {
+                if (count > maxCount) {
+                    maxCount = count;
+                    topBackend = backend;
+                }
+            }
+            // Clean up name if it's too long
+            if (topBackend.startsWith("ibm_")) topBackend = topBackend.replace("ibm_", "");
+            else if (topBackend.startsWith("fake_")) topBackend = topBackend.replace("fake_", "");
+
+            document.getElementById("top-backend").textContent = topBackend;
+            document.getElementById("top-backend").title = topBackend; // Tooltip for full name
+
+            // 3. Daily Activity (Last 24h)
+            const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+            const dailyCount = jobs.filter(j => {
+                if (!j.creation_date) return false;
+                // Parse date - assuming format "YYYY-MM-DD HH:MM:SS" or standard ISO
+                const jobDate = new Date(j.creation_date);
+                return jobDate > oneDayAgo;
+            }).length;
+            document.getElementById("daily-jobs").textContent = dailyCount;
+        }
+
+        function updateStatusChart(jobs) {
+            const counts = { DONE: 0, RUNNING: 0, FAILED: 0, QUEUED: 0, CANCELLED: 0 };
+            jobs.forEach(j => {
+                let s = j.status;
+                if (s === 'COMPLETED') s = 'DONE';
+                if (s === 'ERROR') s = 'FAILED';
+                if (counts[s] !== undefined) counts[s]++;
+            });
+
+            if (statusChart) statusChart.destroy();
+
+            const ctx = document.getElementById('statusChart').getContext('2d');
+            statusChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Completed', 'Running', 'Failed', 'Queued'],
+                    datasets: [{
+                        label: 'Jobs',
+                        data: [counts.DONE, counts.RUNNING, counts.FAILED, counts.QUEUED],
+                        backgroundColor: [
+                            '#10b981', // Green
+                            '#3b82f6', // Blue
+                            '#ef4444', // Red
+                            '#f59e0b'  // Yellow
+                        ],
+                        borderRadius: 6,
+                        barThickness: 40
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255,255,255,0.05)' },
+                            ticks: { color: '#888' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#888' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTrendChart(jobs, days = 30) {
+            const labels = [];
+            const dataCounts = [];
+            const today = new Date();
+            let startDate;
+
+            if (days === 'all') {
+                const timestamps = jobs.map(j => new Date(j.creation_date).getTime()).filter(t => !isNaN(t));
+                startDate = timestamps.length > 0 ? new Date(Math.min(...timestamps)) : new Date(today.getTime() - 30 * 86400000);
+            } else {
+                startDate = new Date(today.getTime() - parseInt(days) * 86400000);
+            }
+
+            // Map "YYYY-MM-DD" -> count
+            const countMap = {};
+            jobs.forEach(j => {
+                if (!j.creation_date) return;
+                try {
+                    const d = new Date(j.creation_date);
+                    if (d >= startDate) {
+                        const key = d.toISOString().split('T')[0];
+                        countMap[key] = (countMap[key] || 0) + 1;
+                    }
+                } catch (e) { }
+            });
+
+            // Generate labels
+            const curr = new Date(startDate);
+            while (curr <= today) {
+                const dayStr = curr.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                const key = curr.toISOString().split('T')[0];
+                labels.push(dayStr);
+                dataCounts.push(countMap[key] || 0);
+                curr.setDate(curr.getDate() + 1);
+            }
+
+            if (trendChart) trendChart.destroy();
+
+            const ctx = document.getElementById('trendChart').getContext('2d');
+
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Frequency',
+                        data: dataCounts,
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#1b1530',
+                        pointBorderColor: '#3b82f6',
+                        pointRadius: 0,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#888', maxTicksLimit: 6 } },
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#888' } }
+                    },
+                    interaction: { mode: 'nearest', axis: 'x', intersect: false }
+                }
+            });
+        }
+
+
+
+        function renderJobs() {
+            const filter = document.getElementById("status-filter").value;
+            const container = document.getElementById("jobs-container");
+            container.innerHTML = "";
+
+            let filteredJobs = (filter === "all")
+                ? allJobs
+                : allJobs.filter(j =>
+                    j.status === filter ||
+                    (filter === "DONE" && j.status === "COMPLETED") ||
+                    (filter === "ERROR" && j.status === "FAILED")
+                );
+
+            filteredJobs.forEach(job => {
+                const statusText =
+                    job.status === "RUNNING" ? "⚡ Running" :
+                        job.status === "QUEUED" ? "⏳ Queued" :
+                            (job.status === "DONE" || job.status === "COMPLETED") ? "✅ Completed" :
+                                (job.status === "ERROR" || job.status === "FAILED") ? "❌ Error" : job.status;
+
+                const card = document.createElement("div");
+                card.className = "card cursor-pointer";
+                card.innerHTML = `
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-lg font-bold">Quantum Job ${job.job_id?.slice(0, 6)}</h3>
+                    <span class="inline-block px-2 py-1 rounded text-xs font-semibold ${job.status === "RUNNING" ? "bg-green-900 text-green-300" :
+                        job.status === "QUEUED" ? "bg-yellow-900 text-yellow-300" :
+                            (job.status === "DONE" || job.status === "COMPLETED") ? "bg-blue-900 text-blue-300" :
+                                (job.status === "ERROR" || job.status === "FAILED") ? "bg-red-900 text-red-300" :
+                                    "bg-gray-700 text-gray-300"
+                    }">${statusText}</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-sm">
+                    <p><b>Backend:</b> ${job.backend}</p>
+                    <p><b>Qubits:</b> ${job.qubits}</p>
+                    <p><b>Program:</b> ${job.program}</p>
+                    <p><b>User:</b> ${job.user}</p>
+                    <p><b>Usage:</b> ${job.usage}</p>
+                    <p><b>Submitted:</b> ${formatDate(job.creation_date)}</p>
+                </div>
+            `;
+                card.onclick = () => openModal(job);
+                container.appendChild(card);
+            });
+
+            document.getElementById("loader").classList.add("hidden");
+            container.classList.remove("hidden");
+
+            // Update Status Badge
+            const activeCount = allJobs.filter(j => j.status === 'RUNNING' || j.status === 'QUEUED').length;
+            const badge = document.getElementById("active-status-badge");
+            if (badge) {
+                if (activeCount > 0) {
+                    badge.innerHTML = `⚡ ${activeCount} active jobs`;
+                    badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-blue-900 text-blue-300 border border-blue-700 animate-pulse";
+                } else {
+                    badge.innerHTML = `⚪ No active jobs`;
+                    badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-gray-700 text-gray-400 border border-gray-600";
+                }
+            }
+        }
+
+        async function fetchCredits() {
+            try {
+                const res = await axios.get("/api/credits");
+                const minutes = res.data.remaining_minutes;
+                if (minutes === undefined || minutes === null) {
+                    document.getElementById("credits-display").textContent = "∞ Unlimited";
+                } else {
+                    document.getElementById("credits-display").textContent = `⏳ ${minutes} min left`;
+                }
+            } catch (err) {
+                console.error("Error fetching credits:", err);
+                document.getElementById("credits-display").textContent = "⚠️ Failed to load credits";
+            }
+        }
+
+        // ==================== MODAL FUNCTIONS ====================
+
+        async function openModal(job) {
+            console.log("Opening modal for job:", job);
+            window.currentJobId = job.job_id;
+
+            // Show Modal & Loader
+            const loader = document.getElementById("modal-loader");
+            document.getElementById("job-modal").classList.remove("hidden");
+            if (loader) loader.classList.remove("hidden");
+
+            // Populate Basic Details
+            // Populate Basic Details
+            document.getElementById("modal-title").textContent = "Quantum Job " + job.job_id;
+
+            // NOTE: The ID-based updates below are removed because the grid.innerHTML block
+            // immediately overwrites these elements with a new layout. Accessing them by ID
+            // on subsequent clicks caused a crash because the IDs no longer existed.
+            // (modal-backend, modal-shots, etc. are now handled by the grid builder below)
+
+            // Add Submitted Date to Grid
+            // Add Submitted Date to Grid with Sleek Typography
+            const grid = document.querySelector("#job-modal .grid");
+            if (grid) {
+                grid.className = "grid grid-cols-2 gap-y-6 gap-x-4 mt-2";
+
+                const createItem = (label, value, colorClass = "text-gray-200") => `
+                    <div class="flex flex-col">
+                        <span class="text-[10px] font-bold tracking-widest text-gray-500 uppercase mb-1">${label}</span>
+                        <span class="text-sm font-medium ${colorClass} truncate" title="${value}">${value}</span>
+                    </div>
+                `;
+
+                grid.innerHTML = `
+                    ${createItem('Backend', job.backend, 'text-cyan-300')}
+                    ${createItem('Qubits', job.qubits)}
+                    ${createItem('Shots', job.shots)}
+                    ${createItem('User', job.user)}
+                    ${createItem('Program', job.program, 'text-purple-300 font-mono')}
+                    ${createItem('Submitted', formatDate(job.creation_date))}
+                `;
+            }
+
+            // Populate Raw Data
+            document.getElementById("job-raw-data").textContent = JSON.stringify(job, null, 2);
+
+            // Switch to Circuit tab by default
+            document.querySelector('.tab-btn[data-tab="circuit"]').click();
+
+            try {
+                const shouldFetch = (job.status === 'DONE' || job.status === 'COMPLETED');
+                console.log("Job Status:", job.status, "Should fetch histogram?", shouldFetch);
+
+                // Simulate sleek loading delay + Data Fetching
+                const minDelay = new Promise(resolve => setTimeout(resolve, 600));
+
+                // Add timeout to fetch to prevent infinite hanging
+                const dataFetch = shouldFetch
+                    ? loadHistogramData(job.job_id)
+                    : Promise.resolve();
+
+                // Race against a 15s timeout
+                const timeoutPromise = new Promise(resolve => setTimeout(resolve, 15000));
+
+                await Promise.race([
+                    Promise.all([minDelay, dataFetch]),
+                    timeoutPromise
+                ]);
+            } catch (e) {
+                console.error("Modal loading error:", e);
+            } finally {
+                // Hide Loader ALWAYS
+                if (loader) loader.classList.add("hidden");
+            }
+        }
+
+        async function loadHistogramData(jobId) {
+            try {
+                console.log("Fetching histogram data for job:", jobId);
+                const res = await axios.get(`/api/job/${jobId}/histogram`);
+                console.log("Histogram response received:", res.data);
+
+                if (!res.data.error) {
+                    const labels = Object.keys(res.data.counts);
+                    const values = Object.values(res.data.counts);
+                    const labelMap = res.data.label_map;
+
+                    console.log("Processed labels:", labels);
+                    console.log("Processed values:", values);
+                    console.log("Label map:", labelMap);
+
+                    if (window.histogramChart && typeof window.histogramChart.destroy === "function") {
+                        window.histogramChart.destroy();
+                    }
+
+                    window.histogramChart = new Chart(document.getElementById("histogramChart"), {
+                        type: "bar",
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: "Probability",
+                                data: values,
+                                backgroundColor: "rgba(75, 192, 192, 0.6)"
+                            }]
+                        },
+                        options: {
+                            plugins: {
+                                tooltip: {
+                                    callbacks: {
+                                        label: function (context) {
+                                            let short = context.label;
+                                            let original = labelMap[short] || short;
+                                            return `Original: ${original}, P=${context.raw}`;
+                                        }
+                                    }
+                                },
+                                legend: { display: false }
+                            },
+                            scales: {
+                                y: { beginAtZero: true, title: { display: true, text: "Probability" } },
+                                x: { title: { display: true, text: "Bitstrings" } }
+                            }
+                        }
+                    });
+
+                    console.log("Histogram chart created successfully.");
+                } else {
+                    console.warn("Error in histogram response:", res.data.error);
+                }
+            } catch (err) {
+                console.error("Histogram fetch failed:", err);
+            }
+        }
+
+        async function showJobCircuit(jobId) {
+            console.log("showJobCircuit called for ID:", jobId);
+            const container = document.getElementById("job-circuit-container");
+            if (!container) return;
+
+            // 1. Reset & Show Loading
+            container.innerHTML = `
+            <div id="circuit-loader" class="flex flex-col items-center justify-center h-48 space-y-4">
+                <div class="spinner border-4 border-blue-500 border-t-transparent rounded-full w-12 h-12 animate-spin"></div>
+                <p class="text-blue-300 animate-pulse font-mono">Loading Circuit Data...</p>
+            </div>
+            `;
+
+            try {
+                // 2. Fetch QASM Data (Client-Side Rendering)
+                const qasmRes = await axios.get(`/quantum/api/get-circuit-qasm/${jobId}`);
+
+                if (qasmRes.data && qasmRes.data.ok) {
+                    const qasmStr = qasmRes.data.qasm;
+
+                    // 3. Render using QuantumCircuit Library
+                    try {
+                        const circuit = new QuantumCircuit();
+                        circuit.importQASM(qasmStr);
+                        const svg = circuit.exportSVG(true);
+
+                        container.innerHTML = `
+                            <div class="p-4 bg-white rounded overflow-auto">
+                                ${svg}
+                            </div>
+                        `;
+
+                        // Copy Button
+                        const btn = document.createElement("button");
+                        btn.className = "mt-2 px-3 py-1 bg-gray-700 hover:bg-gray-600 text-xs rounded text-white block";
+                        btn.innerText = "Copy QASM";
+                        btn.onclick = () => {
+                            navigator.clipboard.writeText(qasmStr);
+                            btn.innerText = "Copied!";
+                            setTimeout(() => btn.innerText = "Copy QASM", 2000);
+                        };
+                        container.appendChild(btn);
+
+                    } catch (renderErr) {
+                        console.error("Rendering failed:", renderErr);
+                        container.innerHTML = `<div class="text-red-400 p-4 text-center">Failed to render circuit: invalid QASM data.</div>`;
+                    }
+                } else {
+                    container.innerHTML = `<div class="text-gray-400 p-4 text-center">No circuit data available.</div>`;
+                }
+            } catch (err) {
+                console.error("Failed to fetch circuit:", err);
+                container.innerHTML = `<div class="text-red-400 p-4 text-center">Failed to load circuit data.</div>`;
+            }
+        }
+
+        function closeModal() {
+            document.getElementById("job-modal").classList.add("hidden");
+        }
+
+        // ==================== UTILITY FUNCTIONS ====================
+
+        function updateLastSynced() {
+            lastSyncedTime = Date.now();
+            renderLastSynced();
+        }
+
+        function renderLastSynced() {
+            const diffSec = Math.floor((Date.now() - lastSyncedTime) / 1000);
+            let text = "just now";
+
+            if (diffSec >= 60) {
+                const minutes = Math.floor(diffSec / 60);
+                text = minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+            } else if (diffSec > 5) {
+                text = `${diffSec} seconds ago`;
+            }
+
+            document.getElementById("last-synced").innerText = "Last synced: " + text;
+        }
+
+        // ==================== SETTINGS & VALIDATION ====================
+
+        // ==================== SETTINGS & PROFILE ====================
+
+        function toggleProfileSidebar() {
+            const sidebar = document.getElementById('profile-sidebar');
+            sidebar.classList.toggle('translate-x-full');
+        }
+
+        function togglePasswordVisibility(id) {
+            const input = document.getElementById(id);
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        async function updateProfile() {
+            const name = document.getElementById('profile-name').value;
+            const apiKey = document.getElementById('profile-api-key').value;
+            const btn = document.getElementById('save-profile-btn');
+
+            btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Saving...`;
+            btn.disabled = true;
+
+            try {
+                // If API key is provided, validate it first
+                if (apiKey) {
+                    const isValid = await validateApiKey(apiKey);
+                    if (!isValid) {
+                        showToast('Invalid API Key provided', 'error');
+                        btn.innerHTML = `<span>Save Changes</span>`;
+                        btn.disabled = false;
+                        return;
+                    }
+                }
+
+                const res = await axios.post('/api/user/update', { name, apiKey });
+                if (res.data.success) {
+                    showToast('Profile updated successfully!', 'success');
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast(res.data.message || 'Update failed', 'error');
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to update profile', 'error');
+            } finally {
+                btn.innerHTML = `<span>Save Changes</span>`;
+                btn.disabled = false;
+            }
+        }
+
+        // Helper reused for profile validation
+        async function validateApiKey(token) {
+            try {
+                const response = await axios.post('/api/validate-token', { token });
+                return response.data.success;
+            } catch (err) {
+                return false;
+            }
+        }
+
+        function openSettingsModal() {
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        async function validateApiToken() {
+            const token = document.getElementById('ibm-token-input').value.trim();
+            const btn = document.getElementById('validate-btn');
+
+            if (!token) {
+                showToast('Please enter an API Token', 'warning');
+                return;
+            }
+
+            // Loading state
+            btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Validating...`;
+            btn.disabled = true;
+
+            try {
+                // Client-side validation using backend proxy to avoid CORS
+                const response = await axios.post('/api/validate-token', { token });
+
+                if (response.data.success) {
+                    showToast('✅ Connection Successful!', 'success');
+
+                    // Retrieve email to save the key
+                    try {
+                        const emailRes = await axios.get("/api/get-email");
+                        if (emailRes.data.email) {
+                            await axios.post('/api/auth/save-api', {
+                                email: emailRes.data.email,
+                                apiKey: token
+                            });
+                        }
+                    } catch (e) {
+                        console.warn("Could not save API key to profile:", e);
+                    }
+
+                    setTimeout(() => {
+                        closeSettingsModal();
+                        fetchJobs(true); // Sync data with new connection
+                    }, 1000);
+                } else {
+                    showToast('❌ Validation failed', 'error');
+                }
+            } catch (err) {
+                console.error(err);
+                if (err.response) {
+                    showToast('❌ Validation failed: ' + (err.response.data.errorMessage || err.response.data.message || 'Invalid Key'), 'error');
+                } else {
+                    showToast('❌ Connection failed', 'error');
+                }
+            } finally {
+                btn.innerHTML = `<span>Validate & Connect</span>`;
+                btn.disabled = false;
+            }
+        }
+
+        // ==================== EVENT LISTENERS & INITIALIZATION ====================
+
+        document.addEventListener('DOMContentLoaded', function () {
+            // Tab functionality
+            document.querySelectorAll(".tab-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    console.log("Tab clicked:", btn.dataset.tab, "Current Job ID:", window.currentJobId);
+                    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    document.querySelectorAll(".tab-content").forEach(tab => tab.classList.add("hidden"));
+                    document.getElementById("tab-" + btn.dataset.tab).classList.remove("hidden");
+                    if (btn.dataset.tab === "circuit" && window.currentJobId) {
+                        showJobCircuit(window.currentJobId);
+                    }
+                });
+            });
+
+            // Filter event listeners
+            document.getElementById("status-filter").addEventListener("change", renderJobs);
+            document.getElementById("limit-filter").addEventListener("change", () => fetchJobs());
+            document.getElementById("trend-time-filter").addEventListener("change", (e) => {
+                updateTrendChart(allJobs, e.target.value);
+            });
+
+            // Chat toggle
+            const chatToggle = document.getElementById("chat-toggle");
+            const chatbot = document.getElementById("chatbot-container");
+            chatToggle.addEventListener("click", () => { chatbot.classList.toggle("hidden"); });
+
+            // Initialize everything
+            fetchJobs();
+            fetchCredits();
+            initializeSystemMonitoring();
+
+            // Update last synced every 30 seconds
+            setInterval(renderLastSynced, 30 * 1000);
+            renderLastSynced();
+        });
+
+    </script>
+</body>
+
+</html>

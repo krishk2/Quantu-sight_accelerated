@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Creator | Stark</title>
+  <!-- Tailwind & Icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/feather-icons"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0B0E14;
+      color: white;
+      background-image:
+        radial-gradient(circle at 15% 50%, rgba(168, 85, 247, 0.08), transparent 25%),
+        radial-gradient(circle at 85% 30%, rgba(79, 70, 229, 0.08), transparent 25%);
+      overflow-x: hidden;
+    }
+
+    /* Glass Styles */
+    .glass-nav {
+      background: rgba(11, 14, 20, 0.7);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .glass-panel {
+      background: rgba(21, 25, 33, 0.6);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+    }
+
+    .glass-input {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: white;
+      transition: all 0.2s;
+    }
+
+    .glass-input:focus {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: #a855f7;
+      outline: none;
+    }
+
+    /* Circuit Builder Styles (adapted from local_sim) */
+    .gate-palette {
+      display: flex;
+      gap: 8px;
+      padding: 12px;
+      background: rgba(20, 0, 40, 0.4);
+      border-radius: 8px;
+      flex-wrap: wrap;
+    }
+
+    .gate {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: grab;
+      user-select: none;
+      font-weight: 700;
+      color: white;
+      font-size: 14px;
+      transition: 0.2s ease;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+
+    .gate:active {
+      transform: scale(0.95);
+      cursor: grabbing;
+    }
+
+    /* Gate Colors */
+    .gate-h {
+      background: #8e24aa;
+    }
+
+    .gate-x {
+      background: #1e88e5;
+    }
+
+    .gate-y {
+      background: #43a047;
+    }
+
+    .gate-z {
+      background: #fb8c00;
+    }
+
+    .gate-rx,
+    .gate-ry,
+    .gate-rz {
+      background: #aa00ff;
+    }
+
+    .gate-cx-control {
+      background: #ffca28;
+      color: black;
+    }
+
+    .gate-measure {
+      background: #e53935;
+    }
+
+    /* Circuit Grid */
+    .circuit-container {
+      overflow-x: auto;
+      min-height: 300px;
+      padding-bottom: 20px;
+    }
+
+    .circuit-line {
+      display: flex;
+      align-items: center;
+      margin: 16px 0;
+      /* Increased margin */
+      position: relative;
+      min-height: 50px;
+      /* Increased height */
+    }
+
+    .qubit-label {
+      width: 50px;
+      font-weight: 600;
+      color: #c084fc;
+      font-size: 14px;
+      text-align: right;
+      padding-right: 12px;
+    }
+
+    .line-bar {
+      flex: 1;
+      height: 44px;
+      /* Increased height */
+      /* Wire look */
+      background: rgba(255, 255, 255, 0.1);
+      /* Brighter */
+      position: relative;
+      margin: 0 10px;
+      min-width: 600px;
+      /* Ensure scrolling */
+      display: flex;
+      align-items: center;
+      border-radius: 8px;
+    }
+
+    .drop-zone {
+      width: 100%;
+      height: 40px;
+      position: absolute;
+      display: flex;
+      /* For manual positioning logic in JS? Or CSS grid? using simplified logic from original */
+    }
+
+    .placed-gate {
+      position: absolute;
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      color: white;
+      font-size: 12px;
+      cursor: pointer;
+      z-index: 10;
+      top: -18px;
+      /* Centered on line */
+    }
+
+    .gate-cx-target {
+      background: #26c6da;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      top: -10px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            quantum: {
+              50: '#f5f3ff',
+              400: '#c084fc',
+              500: '#a855f7',
+              600: '#9333ea',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="pt-24 pb-12">
+
+  <!-- Navbar -->
+  <nav class="fixed top-0 w-full z-50 glass-nav transition-all duration-300">
+    <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+      <a href="{{ url_for('home') }}" class="flex items-center gap-2 group">
+        <div
+          class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-lg shadow-purple-500/20 group-hover:shadow-purple-500/40 transition-all">
+          S
+        </div>
+        <span
+          class="text-xl font-bold tracking-tight text-white group-hover:text-purple-400 transition-colors">Stark</span>
+      </a>
+
+      <div class="hidden md:flex items-center gap-8">
+        <a href="{{ url_for('home') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Home</a>
+        <a href="{{ url_for('dashboard') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Dashboard</a>
+        <a href="{{ url_for('quantum_jobs') }}" class="text-sm font-medium text-purple-400">Jobs</a>
+        <a href="{{ url_for('local_sim') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Simulator</a>
+        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">ML Insights</a>
+      </div>
+
+      <div class="flex items-center gap-4">
+        {% if user %}
+        <div class="flex items-center gap-6">
+          <a href="{{ url_for('dashboard') }}"
+            class="hidden md:flex items-center gap-3 pl-4 border-l border-gray-800 hover:opacity-80 transition">
+            {% if user.picture %}
+            <img src="{{ user.picture }}" alt="Profile" class="w-9 h-9 rounded-full border border-gray-700">
+            {% else %}
+            <div
+              class="w-9 h-9 rounded-full bg-gradient-to-r from-purple-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-lg">
+              {{ user.name[0] | upper }}
+            </div>
+            {% endif %}
+            <div class="text-right hidden lg:block">
+              <p class="text-xs font-bold text-white">{{ user.name }}</p>
+            </div>
+          </a>
+          <a href="/logout" class="hidden md:block text-gray-400 hover:text-red-400 transition-colors"><i
+              data-feather="log-out" class="w-5 h-5"></i></a>
+        </div>
+        {% else %}
+        <a href="{{ url_for('login_page') }}"
+          class="px-6 py-2 text-sm font-bold text-white bg-purple-600 rounded-lg hover:bg-purple-500">Sign In</a>
+        {% endif %}
+
+        <!-- Mobile Menu Button -->
+        <button id="mobile-menu-btn" class="md:hidden text-gray-300 hover:text-white">
+          <i data-feather="menu"></i>
+        </button>
+      </div>
+
+      <!-- Mobile Menu (Hidden) -->
+      <div id="mobile-menu"
+        class="hidden md:hidden absolute top-20 left-0 w-full bg-[#0b0e14]/95 backdrop-blur-xl border-b border-white/10 p-6 flex flex-col gap-4 shadow-2xl">
+        <a href="{{ url_for('home') }}" class="text-gray-400 hover:text-white font-medium">Home</a>
+        <a href="{{ url_for('dashboard') }}" class="text-gray-400 hover:text-white font-medium">Dashboard</a>
+        <a href="{{ url_for('quantum_jobs') }}" class="text-purple-400 font-medium">Jobs</a>
+        <a href="{{ url_for('local_sim') }}" class="text-gray-400 hover:text-white font-medium">Simulator</a>
+        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+          class="text-gray-400 hover:text-white font-medium">ML Insights</a>
+        {% if user %}
+        <div class="border-t border-white/10 pt-4 mt-2 flex items-center justify-between">
+          <span class="text-sm font-bold">{{ user.name }}</span>
+          <a href="/logout" class="text-red-400 text-sm">Sign Out</a>
+        </div>
+        {% else %}
+        <a href="{{ url_for('login_page') }}"
+          class="text-center py-2 bg-purple-600 rounded-lg text-white font-bold">Sign In</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="flex flex-col md:flex-row gap-6 items-start">
+
+      <!-- HEADER / CONFIG PANEL -->
+      <div class="w-full md:w-1/4 flex flex-col gap-6">
+        <header class="mb-2">
+          <h1 class="text-3xl font-bold mb-2">Create Job</h1>
+          <p class="text-gray-400 text-sm">Design quantum circuits or upload QPY files.</p>
+        </header>
+
+        <!-- Mode Toggle -->
+        <div class="glass-panel p-1 flex mb-4">
+          <button id="mode-builder"
+            class="flex-1 py-1.5 text-xs font-bold rounded-lg bg-purple-600 text-white shadow transition-all">Builder</button>
+          <button id="mode-qpy"
+            class="flex-1 py-1.5 text-xs font-bold rounded-lg text-gray-400 hover:text-white transition-all">QPY
+            File</button>
+        </div>
+
+        <!-- Builder Config (Visible in Builder Mode) -->
+        <div id="config-builder" class="glass-panel p-6 space-y-4">
+          <h3 class="font-semibold text-purple-400 flex items-center gap-2">
+            <i data-feather="settings" class="w-4 h-4"></i> Configuration
+          </h3>
+
+          <div>
+            <label class="block text-xs text-gray-400 mb-1">Backend</label>
+            <div class="flex gap-2">
+              <input id="backend" type="text" value="ibm_brisbane" class="flex-1 glass-input px-3 py-2 rounded text-sm"
+                placeholder="e.g. ibm_brisbane">
+              <button id="btn-view-calibration"
+                class="bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 border border-purple-500/30 px-3 py-2 rounded-lg text-xs font-bold transition-all"
+                title="View Calibration Data">
+                <i data-feather="activity"></i>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-400 mb-1">Shots</label>
+            <input id="shots" type="number" value="1024" min="1" max="20000"
+              class="w-full glass-input px-3 py-2 rounded text-sm">
+          </div>
+
+          <div>
+            <label class="block text-xs text-gray-400 mb-1">Qubits</label>
+            <div class="flex gap-2">
+              <button id="add-qubit"
+                class="flex-1 glass-input hover:bg-white/10 py-2 rounded text-xs font-bold">+</button>
+              <button id="remove-qubit"
+                class="flex-1 glass-input hover:bg-white/10 py-2 rounded text-xs font-bold">-</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 mb-1">Steps</label>
+            <div class="flex gap-2">
+              <button id="add-step"
+                class="flex-1 glass-input hover:bg-white/10 py-2 rounded text-xs font-bold">+</button>
+              <button id="remove-step"
+                class="flex-1 glass-input hover:bg-white/10 py-2 rounded text-xs font-bold">-</button>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-white/5">
+            <label class="block text-xs text-gray-400 mb-2">Gate Palette</label>
+            <div class="gate-palette" id="palette">
+              <div class="gate gate-h" draggable="true" data-gate="h" title="Hadamard">H</div>
+              <div class="gate gate-x" draggable="true" data-gate="x" title="Pauli-X">X</div>
+              <div class="gate gate-z" draggable="true" data-gate="z" title="Pauli-Z">Z</div>
+              <div class="gate gate-cx-control" draggable="true" data-gate="cx" title="CNOT">CX</div>
+              <div class="gate gate-measure" draggable="true" data-gate="measure" title="Measure">M</div>
+              <!-- Add more if needed -->
+            </div>
+          </div>
+        </div>
+
+        <!-- QPY Config (Hidden by default) -->
+        <div id="config-qpy" class="glass-panel p-6 space-y-4 hidden">
+          <h3 class="font-semibold text-purple-400 flex items-center gap-2">
+            <i data-feather="upload" class="w-4 h-4"></i> Upload QPY
+          </h3>
+          <div>
+            <label class="block text-xs text-gray-400 mb-1">Backend</label>
+            <input id="backend-qpy" type="text" value="ibm_brisbane"
+              class="w-full glass-input px-3 py-2 rounded text-sm" placeholder="e.g. ibm_brisbane">
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 mb-1">Shots</label>
+            <input id="shots-qpy" type="number" value="1024" min="1" max="20000"
+              class="w-full glass-input px-3 py-2 rounded text-sm">
+          </div>
+
+          <div
+            class="border-2 border-dashed border-gray-700 rounded-lg p-6 text-center hover:border-purple-500 transition-colors cursor-pointer"
+            onclick="document.getElementById('qpy-file').click()">
+            <i data-feather="file" class="w-8 h-8 text-gray-500 mx-auto mb-2"></i>
+            <p class="text-sm text-gray-400">Click to select .qpy file</p>
+            <input type="file" id="qpy-file" class="hidden" accept=".qpy">
+            <p id="qpy-filename" class="text-xs text-purple-400 mt-2 h-4"></p>
+          </div>
+        </div>
+
+        <button id="submitJobBtn"
+          class="w-full py-3 mt-4 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-lg text-white font-bold text-sm shadow-lg shadow-purple-500/30 hover:shadow-purple-500/50 transition-all flex items-center justify-center gap-2">
+          <span>Submit Job</span>
+          <i data-feather="send" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- RIGHT: CIRCUIT BUILDER & RESULTS -->
+      <div class="w-full md:w-3/4 flex flex-col gap-6">
+
+        <!-- Circuit Editor (Builder Mode) -->
+        <div id="builder-area" class="glass-panel p-1 rounded-2xl overflow-hidden relative min-h-[400px]">
+          <div class="absolute top-4 left-4 text-xs font-bold text-gray-500 uppercase tracking-widest z-10">Circuit
+            Composer</div>
+
+          <div class="circuit-container p-8 pt-12" id="circuit-lines">
+            <!-- Lines generated by JS -->
+          </div>
+        </div>
+
+        <!-- QPY Preview Area -->
+        <div id="qpy-area" class="glass-panel p-6 hidden min-h-[400px] flex items-center justify-center text-center">
+          <div>
+            <i data-feather="code" class="w-16 h-16 text-gray-700 mx-auto mb-4"></i>
+            <h3 class="text-xl font-bold text-gray-300">QPY Mode Active</h3>
+            <p class="text-gray-500 max-w-sm mx-auto mt-2">Circuit construction is handled by the uploaded file. Visual
+              preview not available before submission.</p>
+          </div>
+        </div>
+
+        <!-- Result Console -->
+        <div id="jobResult" class="glass-panel p-6 hidden">
+          <h3 class="font-bold text-white mb-4 flex items-center gap-2">
+            <i data-feather="terminal" class="w-4 h-4 text-green-400"></i> Job Status
+          </h3>
+          <div id="resultOutput"
+            class="text-sm font-mono text-gray-300 bg-black/40 p-4 rounded-lg overflow-x-auto border border-white/5">
+          </div>
+        </div>
+
+        <!-- Circuit Visualizer -->
+        <div id="circuit-preview" class="glass-panel p-6 hidden">
+          <h3 class="font-bold text-white mb-4">Generated Circuit</h3>
+          <img id="circuit-image" class="w-full rounded-lg border border-white/10" src="">
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- JS Dependencies -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script src="{{ url_for('static', filename='quantum_job.js') }}"></script>
+  <script>
+    feather.replace();
+    // Mobile Toggle
+    document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+      document.getElementById('mobile-menu').classList.toggle('hidden');
+    });
+
+    // View Calibration
+    document.getElementById('btn-view-calibration')?.addEventListener('click', () => {
+      const backend = document.getElementById('backend').value;
+      if (backend) {
+        window.open(`/calibration/${backend}`, '_blank');
+      } else {
+        alert('Please enter a backend name first.');
+      }
+    });
+  </script>
+</body>
+
+</html>

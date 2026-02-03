@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quantum Drag & Drop Composer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    margin: 0;
+    background: #f4f6fb;
+    color: #111;
+  }
+  h1 { color: #2e1052; margin: 16px; font-size: 24px; }
+
+  .gate-palette {
+    display: flex; gap: 12px; padding: 12px 16px;
+    background: #fff; box-shadow: 0 4px 12px rgba(16,24,40,0.06);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .gate { display: inline-flex; align-items: center; justify-content: center;
+    padding: 8px 12px; border-radius: 6px; cursor: grab;
+    user-select: none; font-weight: 600; color: white; }
+  .gate:active { cursor: grabbing; }
+  .gate-h { background:#6a1b9a; } .gate-x { background:#1e88e5; } 
+  .gate-y { background:#43a047; } .gate-z { background:#fb8c00; } 
+  .gate-rx, .gate-ry, .gate-rz { background:#8e24aa; } 
+  .gate-cx-control { background:#ffca28; color:#000; } 
+  .gate-cx-target { background:#26c6da; } 
+  .gate-measure { background:#e53935; }
+
+  .main-container { display: flex; gap: 16px; padding: 16px; }
+
+  .left-panel {
+    width: 240px; background: #fff; border-radius: 12px; padding: 16px;
+    box-shadow: 0 6px 18px rgba(16,24,40,0.06); flex-shrink: 0;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .left-panel select, .left-panel input[type=number] { width: 100%; padding: 6px; border-radius: 6px; border: 1px solid #ddd; }
+
+  .control-buttons { display: flex; flex-direction: column; gap: 8px; }
+  .control-buttons .btn { width: 100%; padding: 12px 0; font-size: 16px; text-align: center; color: #1e88e5; }
+
+  .btn { padding: 8px 12px; border-radius: 8px; border:none; cursor:pointer; font-weight:600; }
+  .btn-primary { background:#4a148c; color:white; }
+  .btn-ghost { background:transparent; border:1px solid #ddd; color:#333; }
+
+  .right-panel { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .circuit-container { flex: 1; background: #fff; border-radius: 12px; padding: 16px;
+    box-shadow: 0 6px 18px rgba(16,24,40,0.06); overflow-x: auto; overflow-y: auto; }
+  .bottom-panel { text-align: left; display: flex; flex-direction: column; gap: 6px; }
+
+  .circuit-line { display:flex; align-items:center; margin:12px 0; position:relative; min-height:40px; }
+  .qubit-label { width:60px; font-weight:700; margin-right:8px; text-align:right; }
+  .line-bar { flex:1; height:36px; background:#eee; position:relative; border-radius:3px; }
+
+  .placed-gate { position:absolute; top:50%; transform: translateY(-50%);
+    padding:4px 8px; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap; z-index:10; }
+
+  #results { font-family: monospace; font-size: 0.95em; margin-top:4px; white-space: pre-wrap; }
+  .jobmeta { font-size:14px; color:#666; margin-top:4px; }
+</style>
+</head>
+<body>
+
+<h1>Quantum Drag-&-Drop Composer</h1>
+
+<div class="gate-palette" id="palette">
+  <div class="gate gate-h" draggable="true" data-gate="h" title="Hadamard (H)">H</div>
+  <div class="gate gate-x" draggable="true" data-gate="x" title="Pauli-X (X)">X</div>
+  <div class="gate gate-y" draggable="true" data-gate="y" title="Pauli-Y (Y)">Y</div>
+  <div class="gate gate-z" draggable="true" data-gate="z" title="Pauli-Z (Z)">Z</div>
+  <div class="gate gate-rx" draggable="true" data-gate="rx" title="RX(π/4)">RX</div>
+  <div class="gate gate-ry" draggable="true" data-gate="ry" title="RY(π/4)">RY</div>
+  <div class="gate gate-rz" draggable="true" data-gate="rz" title="RZ(π/4)">RZ</div>
+  <div class="gate gate-cx-control" draggable="true" data-gate="cx" title="CNOT Gate">CX</div>
+  <div class="gate gate-measure" draggable="true" data-gate="measure" title="Measurement">M</div>
+</div>
+
+<div class="main-container">
+  <div class="left-panel">
+    <h3>Backend & Shots</h3>
+    <select id="backend-select">
+      <option value="aer">AerSimulator (local)</option>
+      <option value="fake_manila">FakeManilaV2</option>
+      <option value="fake_athens">FakeAthensV2</option>
+      <option value="fake_jakarta">FakeJakartaV2</option>
+    </select>
+    <div>
+      Shots: <input type="number" id="shots-input" value="1024" min="1" max="100000">
+    </div>
+    <div class="control-buttons">
+      <button class="btn btn-ghost" id="add-qubit">+ Qubit</button>
+      <button class="btn btn-ghost" id="remove-qubit">− Qubit</button>
+      <button class="btn btn-ghost" id="add-step">+ Step</button>
+      <button class="btn btn-ghost" id="remove-step">− Step</button>
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div class="circuit-container" id="circuit-lines"></div>
+    <div class="bottom-panel">
+      <button class="btn btn-primary" id="run-sim">🚀 Run Job</button>
+      <div id="job-info" class="jobmeta"></div>
+      <div id="results"></div>
+      <canvas id="hist-canvas" width="400" height="200"></canvas>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let nQubits=2, nSteps=4;
+let grid=[];
+
+function initGrid(){
+  grid=[]; for(let r=0;r<nQubits;r++) grid.push(new Array(nSteps).fill(null));
+  renderGrid();
+}
+
+function renderGrid(){
+  const container=document.getElementById('circuit-lines');
+  container.innerHTML='';
+  for(let r=0;r<nQubits;r++){
+    const lineDiv=document.createElement('div');
+    lineDiv.className='circuit-line';
+    const label=document.createElement('div');
+    label.className='qubit-label';
+    label.textContent='q['+r+']';
+    lineDiv.appendChild(label);
+    const bar=document.createElement('div');
+    bar.className='line-bar';
+    bar.dataset.row=r;
+    lineDiv.appendChild(bar);
+
+    for(let c=0;c<nSteps;c++){
+      const gate=grid[r][c];
+      if(gate){
+        const gdiv=document.createElement('div');
+        gdiv.className='placed-gate';
+        gdiv.textContent=gate.gate.toUpperCase();
+        if(gate.gate==='cx'){ 
+          gdiv.classList.add(gate.role==='control'?'gate-cx-control':'gate-cx-target'); 
+          gdiv.textContent=gate.role==='control'?'●':'⊕'; 
+        } else gdiv.classList.add('gate-'+gate.gate.toLowerCase());
+        gdiv.style.left=(c*60)+'px';
+        gdiv.title=gate.gate;
+        gdiv.addEventListener('click',()=>{ grid[r][c]=null; renderGrid(); });
+        bar.appendChild(gdiv);
+      }
+    }
+    container.appendChild(lineDiv);
+  }
+  setupDroppable();
+}
+
+document.querySelectorAll('.gate[draggable="true"]').forEach(el=>{
+  el.addEventListener('dragstart',ev=>{
+    ev.dataTransfer.setData('text/gate',el.dataset.gate);
+  });
+});
+
+function setupDroppable(){
+  document.querySelectorAll('.line-bar').forEach(bar=>{
+    bar.addEventListener('dragover',ev=>ev.preventDefault());
+    bar.addEventListener('drop',ev=>{
+      ev.preventDefault();
+      const gateType=ev.dataTransfer.getData('text/gate');
+      const row=parseInt(bar.dataset.row);
+      const rect=bar.getBoundingClientRect();
+      let col=Math.floor((ev.clientX-rect.left)/60);
+      if(col>=nSteps) col=nSteps-1;
+      onDropGate(gateType,row,col);
+    });
+  });
+}
+
+function onDropGate(gateType,row,col){
+  if(gateType==='cx'){
+    const column=grid.map(r=>r[col]);
+    const controlRow=column.findIndex(c=>c && c.gate==='cx' && c.role==='control');
+    const targetRow=column.findIndex(c=>c && c.gate==='cx' && c.role==='target');
+    if(controlRow===-1) grid[row][col]={gate:'cx',role:'control'};
+    else if(targetRow===-1 && row!==controlRow) grid[row][col]={gate:'cx',role:'target'};
+    else { for(let r=0;r<nQubits;r++){ if(grid[r][col]&&grid[r][col].gate==='cx') grid[r][col]=null;} grid[row][col]={gate:'cx',role:'control'}; }
+  } else grid[row][col]={gate:gateType};
+  renderGrid();
+}
+
+document.getElementById('add-qubit').addEventListener('click',()=>{ grid.push(new Array(nSteps).fill(null)); nQubits++; renderGrid(); });
+document.getElementById('remove-qubit').addEventListener('click',()=>{ if(nQubits>1){ grid.pop(); nQubits--; renderGrid(); } });
+document.getElementById('add-step').addEventListener('click',()=>{ for(let r=0;r<nQubits;r++) grid[r].push(null); nSteps++; renderGrid(); });
+document.getElementById('remove-step').addEventListener('click',()=>{ if(nSteps>1){ for(let r=0;r<nQubits;r++) grid[r].pop(); nSteps--; renderGrid(); } });
+
+function buildCircuitJson(){
+  const cells=[];
+  for(let r=0;r<nQubits;r++){
+    for(let c=0;c<nSteps;c++){
+      const cell=grid[r][c];
+      if(cell) cells.push(Object.assign({row:r,col:c},cell));
+    }
+  }
+  return { nqubits:nQubits, nsteps:nSteps, cells };
+}
+
+document.getElementById('run-sim').addEventListener('click',async()=>{
+  const backend=document.getElementById('backend-select').value;
+  const shots=parseInt(document.getElementById('shots-input').value)||1024;
+  const payload=buildCircuitJson();
+  const jobInfo=document.getElementById('job-info');
+  const results=document.getElementById('results');
+
+  jobInfo.textContent='Submitting job...';
+  results.textContent='Running...';
+
+  const startTime = performance.now(); // frontend timer
+
+  try{
+    const res=await fetch('/simulate',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({circuit:payload,backend,shots})
+    });
+    if(!res.ok) throw new Error(await res.text());
+    const data=await res.json();
+
+    const endTime = performance.now();
+    const elapsedTime = (endTime-startTime).toFixed(2);
+
+    jobInfo.innerHTML=`
+      🧾 <strong>Job ID:</strong> ${data.job_id}<br>
+      <strong>Backend:</strong> ${data.backend}<br>
+      <strong style="color:#e53935;">Server Execution Time:</strong> <span style="font-weight:700;color:#e53935;">${data.time_ms} ms</span><br>
+      <strong style="color:#1e88e5;">Total Elapsed Time:</strong> <span style="font-weight:700;color:#1e88e5;">${elapsedTime} ms</span>
+    `;
+
+    results.textContent = JSON.stringify(data.counts,null,2);
+    drawHistogram(data.counts);
+
+  }catch(err){ 
+    results.textContent='Error: '+err.message; 
+    jobInfo.textContent='Error'; 
+  }
+});
+
+let histogramChart=null;
+function drawHistogram(counts){
+  const ctx=document.getElementById('hist-canvas').getContext('2d');
+  const labels=Object.keys(counts);
+  const values=Object.values(counts);
+  if(histogramChart) histogramChart.destroy();
+  histogramChart=new Chart(ctx,{
+    type:'bar',
+    data:{labels,datasets:[{label:'Counts',data:values}]},
+    options:{scales:{y:{beginAtZero:true}},plugins:{legend:{display:false}}}
+  });
+}
+
+initGrid();
+</script>
+</body>
+</html>

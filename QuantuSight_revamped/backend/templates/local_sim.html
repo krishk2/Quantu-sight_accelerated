@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>Quantum Drag & Drop Composer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Poppins:wght@400;600&display=swap"
+    rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    h1 {
+      color: #c8a4ff;
+      margin: 16px;
+      font-size: 28px;
+      font-family: 'Orbitron', sans-serif;
+      text-shadow: 0 0 10px rgba(190, 120, 255, 0.7);
+    }
+
+    /* ===== Gate Palette ===== */
+    .gate-palette {
+      display: flex;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(20, 0, 40, 0.7);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 0 20px rgba(150, 100, 255, 0.4);
+      border-radius: 12px;
+    }
+
+    .gate {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: grab;
+      user-select: none;
+      font-weight: 700;
+      color: white;
+      text-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+      transition: 0.3s ease;
+    }
+
+    .gate:active {
+      cursor: grabbing;
+      transform: scale(0.95);
+    }
+
+    .gate-h {
+      background: #8e24aa;
+    }
+
+    .gate-x {
+      background: #1e88e5;
+    }
+
+    .gate-y {
+      background: #43a047;
+    }
+
+    .gate-z {
+      background: #fb8c00;
+    }
+
+    .gate-rx,
+    .gate-ry,
+    .gate-rz {
+      background: #aa00ff;
+    }
+
+    .gate-cx-control {
+      background: #ffca28;
+      color: #000;
+    }
+
+    .gate-cx-target {
+      background: #26c6da;
+    }
+
+    .gate-measure {
+      background: #e53935;
+    }
+
+    /* ===== Main Layout ===== */
+    .main-container {
+      display: flex;
+      gap: 16px;
+      padding: 16px;
+    }
+
+    .left-panel {
+      width: 240px;
+      background: rgba(20, 0, 40, 0.8);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 0 18px rgba(150, 100, 255, 0.4);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      color: #e0e0ff;
+    }
+
+    .left-panel select,
+    .left-panel input[type=number] {
+      width: 100%;
+      padding: 8px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .control-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .control-buttons .btn {
+      width: 100%;
+      padding: 12px 0;
+      font-size: 16px;
+      text-align: center;
+      color: #c8a4ff;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 8px;
+      border: 1px solid rgba(200, 164, 255, 0.3);
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.3s ease;
+    }
+
+    .control-buttons .btn:hover {
+      background: rgba(200, 164, 255, 0.2);
+    }
+
+    .btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      background: linear-gradient(90deg, #7a00ff, #8a4fff, #00b7ff);
+      color: white;
+      box-shadow: 0 0 15px rgba(140, 70, 255, 0.6);
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 0 25px rgba(160, 80, 255, 0.9);
+    }
+
+    /* ===== Right Panel ===== */
+    .right-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .circuit-container {
+      flex: 1;
+      background: rgba(20, 0, 40, 0.8);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 0 20px rgba(150, 100, 255, 0.4);
+      overflow-x: auto;
+      overflow-y: auto;
+    }
+
+    .bottom-panel {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .circuit-line {
+      display: flex;
+      align-items: center;
+      margin: 16px 0;
+      /* increased spacing */
+      position: relative;
+      min-height: 50px;
+      /* increased from 40px */
+    }
+
+    .qubit-label {
+      width: 60px;
+      font-weight: 700;
+      margin-right: 8px;
+      text-align: right;
+      color: #c8a4ff;
+    }
+
+    .line-bar {
+      flex: 1;
+      height: 44px;
+      /* increased from 36px */
+      background: rgba(255, 255, 255, 0.08);
+      /* slightly brighter */
+      position: relative;
+      border-radius: 8px;
+    }
+
+    .placed-gate {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      z-index: 10;
+      box-shadow: 0 0 12px rgba(150, 100, 255, 0.7);
+    }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      margin: 0;
+      overflow-x: hidden;
+      background-color: #0B0E14;
+      color: white;
+      background-image:
+        radial-gradient(circle at 15% 50%, rgba(168, 85, 247, 0.08), transparent 25%),
+        radial-gradient(circle at 85% 30%, rgba(79, 70, 229, 0.08), transparent 25%);
+    }
+
+    h1 {
+      color: #c8a4ff;
+      margin: 16px;
+      font-size: 28px;
+      font-family: 'Orbitron', sans-serif;
+      text-shadow: 0 0 10px rgba(190, 120, 255, 0.7);
+    }
+
+    #results {
+      font-family: monospace;
+      font-size: 0.95em;
+      margin-top: 4px;
+      white-space: pre-wrap;
+      color: #fff;
+    }
+
+    .jobmeta {
+      font-size: 14px;
+      color: #aaa;
+      margin-top: 4px;
+    }
+
+    /* ===== Navbar Styles ===== */
+    .glass-nav {
+      background: rgba(11, 14, 20, 0.7);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body>
+
+  <!-- Navbar -->
+  <nav class="fixed top-0 w-full z-50 glass-nav transition-all duration-300">
+    <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+      <!-- Logo -->
+      <a href="{{ url_for('home') }}" class="flex items-center gap-2 group">
+        <div
+          class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-lg shadow-purple-500/20 group-hover:shadow-purple-500/40 transition-all">
+          S
+        </div>
+        <span
+          class="text-xl font-bold tracking-tight text-white group-hover:text-purple-400 transition-colors">Stark</span>
+      </a>
+
+      <!-- Desktop Links -->
+      <div class="hidden md:flex items-center gap-8">
+        <a href="{{ url_for('home') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Home</a>
+        <a href="{{ url_for('dashboard') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Dashboard</a>
+        <a href="{{ url_for('quantum_jobs') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Jobs</a>
+        <a href="{{ url_for('local_sim') }}" class="text-sm font-medium text-purple-400">Simulator</a>
+        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">ML Insights</a>
+      </div>
+
+      <!-- Login/User Action -->
+      <div class="flex items-center gap-4">
+        {% if user %}
+        <div class="flex items-center gap-6">
+          <a href="{{ url_for('dashboard') }}"
+            class="hidden md:flex items-center gap-3 pl-4 border-l border-gray-800 hover:opacity-80 transition">
+            {% if user.picture %}
+            <img src="{{ user.picture }}" alt="Profile" class="w-9 h-9 rounded-full border border-gray-700">
+            {% else %}
+            <div
+              class="w-9 h-9 rounded-full bg-gradient-to-r from-purple-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-lg">
+              {{ user.name[0] | upper }}
+            </div>
+            {% endif %}
+            <div class="text-right hidden lg:block">
+              <p class="text-xs font-bold text-white">{{ user.name }}</p>
+            </div>
+          </a>
+
+          <!-- Logout Option -->
+          <a href="/logout" class="hidden md:block text-gray-400 hover:text-red-400 transition-colors" title="Sign Out">
+            <i data-feather="log-out" class="w-5 h-5"></i>
+          </a>
+        </div>
+        {% else %}
+        <a href="{{ url_for('login_page') }}"
+          class="hidden md:inline-flex items-center justify-center px-6 py-2 text-sm font-bold text-white transition-all duration-200 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500">
+          Sign In
+        </a>
+        <a href="{{ url_for('login_page') }}"
+          class="hidden sm:inline-flex items-center justify-center px-6 py-2 text-sm font-bold text-white transition-all duration-200 bg-gradient-to-r from-purple-500 to-indigo-600 rounded-lg hover:from-purple-400 hover:to-indigo-500 shadow-lg shadow-purple-500/20">
+          Get Started
+        </a>
+        {% endif %}
+
+        <!-- Mobile Menu Button -->
+        <button id="mobile-menu-btn" class="md:hidden text-gray-300 hover:text-white">
+          <i data-feather="menu"></i>
+        </button>
+      </div>
+
+      <!-- Mobile Menu (Hidden) -->
+      <div id="mobile-menu"
+        class="hidden md:hidden absolute top-20 left-0 w-full bg-[#0b0e14]/95 backdrop-blur-xl border-b border-white/10 p-6 flex flex-col gap-4 shadow-2xl">
+        <a href="{{ url_for('home') }}" class="text-gray-400 hover:text-white font-medium">Home</a>
+        <a href="{{ url_for('dashboard') }}" class="text-gray-400 hover:text-white font-medium">Dashboard</a>
+        <a href="{{ url_for('quantum_jobs') }}" class="text-gray-400 hover:text-white font-medium">Jobs</a>
+        <a href="{{ url_for('local_sim') }}" class="text-purple-400 font-medium">Simulator</a>
+        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+          class="text-gray-400 hover:text-white font-medium">ML Insights</a>
+        {% if user %}
+        <div class="border-t border-white/10 pt-4 mt-2 flex items-center justify-between">
+          <span class="text-sm font-bold">{{ user.name }}</span>
+          <a href="/logout" class="text-red-400 text-sm">Sign Out</a>
+        </div>
+        {% else %}
+        <a href="{{ url_for('login_page') }}"
+          class="text-center py-2 bg-purple-600 rounded-lg text-white font-bold">Sign In</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+  <div class="h-20"></div>
+
+  <h1>
+    Quantum Simulator
+  </h1>
+
+
+  <div class="gate-palette" id="palette">
+    <div class="gate gate-h" draggable="true" data-gate="h" title="Hadamard (H)">H</div>
+    <div class="gate gate-x" draggable="true" data-gate="x" title="Pauli-X (X)">X</div>
+    <div class="gate gate-y" draggable="true" data-gate="y" title="Pauli-Y (Y)">Y</div>
+    <div class="gate gate-z" draggable="true" data-gate="z" title="Pauli-Z (Z)">Z</div>
+    <div class="gate gate-rx" draggable="true" data-gate="rx" title="RX(π/4)">RX</div>
+    <div class="gate gate-ry" draggable="true" data-gate="ry" title="RY(π/4)">RY</div>
+    <div class="gate gate-rz" draggable="true" data-gate="rz" title="RZ(π/4)">RZ</div>
+    <div class="gate gate-cx-control" draggable="true" data-gate="cx" title="CNOT Gate">CX</div>
+    <div class="gate gate-measure" draggable="true" data-gate="measure" title="Measurement">M</div>
+  </div>
+
+  <div class="main-container">
+    <div class="left-panel">
+      <h3>Backend & Shots</h3>
+      <select id="backend-select">
+        <option value="aer">AerSimulator (local)</option>
+        <option value="fake_manila">FakeManilaV2</option>
+        <option value="fake_athens">FakeAthensV2</option>
+        <option value="fake_jakarta">FakeJakartaV2</option>
+      </select>
+      <div>
+        Shots: <input type="number" id="shots-input" value="1024" min="1" max="100000">
+      </div>
+      <div class="control-buttons">
+        <button class="btn" id="add-qubit">+ Qubit</button>
+        <button class="btn" id="remove-qubit">− Qubit</button>
+        <button class="btn" id="add-step">+ Step</button>
+        <button class="btn" id="remove-step">− Step</button>
+      </div>
+    </div>
+
+    <div class="right-panel">
+      <div class="circuit-container" id="circuit-lines"></div>
+      <div class="bottom-panel">
+        <button class="btn btn-primary" id="run-sim">🚀 Run Job</button>
+        <div id="job-info" class="jobmeta"></div>
+        <div id="results"></div>
+        <canvas id="hist-canvas" width="400" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    let nQubits = 2, nSteps = 4, grid = [];
+
+    function initGrid() { grid = []; for (let r = 0; r < nQubits; r++) grid.push(new Array(nSteps).fill(null)); renderGrid(); }
+    function renderGrid() {
+      const container = document.getElementById('circuit-lines'); container.innerHTML = '';
+      for (let r = 0; r < nQubits; r++) {
+        const lineDiv = document.createElement('div'); lineDiv.className = 'circuit-line';
+        const label = document.createElement('div'); label.className = 'qubit-label'; label.textContent = 'q[' + r + ']';
+        lineDiv.appendChild(label);
+        const bar = document.createElement('div'); bar.className = 'line-bar'; bar.dataset.row = r;
+        lineDiv.appendChild(bar);
+        for (let c = 0; c < nSteps; c++) {
+          const gate = grid[r][c]; if (gate) {
+            const gdiv = document.createElement('div'); gdiv.className = 'placed-gate';
+            gdiv.textContent = gate.gate.toUpperCase();
+            if (gate.gate === 'cx') { gdiv.classList.add(gate.role === 'control' ? 'gate-cx-control' : 'gate-cx-target'); gdiv.textContent = gate.role === 'control' ? '●' : '⊕'; }
+            else gdiv.classList.add('gate-' + gate.gate.toLowerCase());
+            gdiv.style.left = (c * 60) + 'px';
+            gdiv.title = gate.gate;
+            gdiv.addEventListener('click', () => { grid[r][c] = null; renderGrid(); });
+            bar.appendChild(gdiv);
+          }
+        }
+        container.appendChild(lineDiv);
+      }
+      setupDroppable();
+    }
+
+    document.querySelectorAll('.gate[draggable="true"]').forEach(el => {
+      el.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/gate', el.dataset.gate); });
+    });
+
+    function setupDroppable() {
+      document.querySelectorAll('.line-bar').forEach(bar => {
+        bar.addEventListener('dragover', ev => ev.preventDefault());
+        bar.addEventListener('drop', ev => {
+          ev.preventDefault();
+          const gateType = ev.dataTransfer.getData('text/gate');
+          const row = parseInt(bar.dataset.row);
+          const rect = bar.getBoundingClientRect();
+          let col = Math.floor((ev.clientX - rect.left) / 60); if (col >= nSteps) col = nSteps - 1;
+          onDropGate(gateType, row, col);
+        });
+      });
+    }
+
+    function onDropGate(gateType, row, col) {
+      if (gateType === 'cx') {
+        const column = grid.map(r => r[col]);
+        const controlRow = column.findIndex(c => c && c.gate === 'cx' && c.role === 'control');
+        const targetRow = column.findIndex(c => c && c.gate === 'cx' && c.role === 'target');
+        if (controlRow === -1) grid[row][col] = { gate: 'cx', role: 'control' };
+        else if (targetRow === -1 && row !== controlRow) grid[row][col] = { gate: 'cx', role: 'target' };
+        else { for (let r = 0; r < nQubits; r++) { if (grid[r][col] && grid[r][col].gate === 'cx') grid[r][col] = null; } grid[row][col] = { gate: 'cx', role: 'control' }; }
+      } else grid[row][col] = { gate: gateType };
+      renderGrid();
+    }
+
+    document.getElementById('add-qubit').addEventListener('click', () => { grid.push(new Array(nSteps).fill(null)); nQubits++; renderGrid(); });
+    document.getElementById('remove-qubit').addEventListener('click', () => { if (nQubits > 1) { grid.pop(); nQubits--; renderGrid(); } });
+    document.getElementById('add-step').addEventListener('click', () => { for (let r = 0; r < nQubits; r++) grid[r].push(null); nSteps++; renderGrid(); });
+    document.getElementById('remove-step').addEventListener('click', () => { if (nSteps > 1) { for (let r = 0; r < nQubits; r++) grid[r].pop(); nSteps--; renderGrid(); } });
+
+    function buildCircuitJson() {
+      const cells = []; for (let r = 0; r < nQubits; r++) { for (let c = 0; c < nSteps; c++) { const cell = grid[r][c]; if (cell) cells.push(Object.assign({ row: r, col: c }, cell)); } }
+      return { nqubits: nQubits, nsteps: nSteps, cells };
+    }
+
+    document.getElementById('run-sim').addEventListener('click', async () => {
+      const backend = document.getElementById('backend-select').value;
+      const shots = parseInt(document.getElementById('shots-input').value) || 1024;
+      const payload = buildCircuitJson();
+      const jobInfo = document.getElementById('job-info');
+      const results = document.getElementById('results');
+      jobInfo.textContent = 'Submitting job...';
+      results.textContent = 'Running...';
+      const startTime = performance.now();
+      try {
+        const res = await fetch('/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ circuit: payload, backend, shots }) });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        const endTime = performance.now();
+        const elapsedTime = (endTime - startTime).toFixed(2);
+        jobInfo.innerHTML = `
+      🧾 <strong>Job ID:</strong> ${data.job_id}<br>
+      <strong>Backend:</strong> ${data.backend}<br>
+      <strong style="color:#e53935;">Server Execution Time:</strong> <span style="font-weight:700;color:#e53935;">${data.time_ms} ms</span><br>
+      <strong style="color:#1e88e5;">Total Elapsed Time:</strong> <span style="font-weight:700;color:#1e88e5;">${elapsedTime} ms</span>
+    `;
+        results.textContent = JSON.stringify(data.counts, null, 2);
+        drawHistogram(data.counts);
+      } catch (err) { results.textContent = 'Error: ' + err.message; jobInfo.textContent = 'Error'; }
+    });
+
+    let histogramChart = null;
+    function drawHistogram(counts) {
+      const ctx = document.getElementById('hist-canvas').getContext('2d');
+      const labels = Object.keys(counts);
+      const values = Object.values(counts);
+      if (histogramChart) histogramChart.destroy();
+      histogramChart = new Chart(ctx, { type: 'bar', data: { labels, datasets: [{ label: 'Counts', data: values, backgroundColor: 'rgba(138,79,255,0.7)' }] }, options: { scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } } });
+    }
+
+    initGrid();
+  </script>
+  <script>
+    feather.replace();
+    // Mobile Toggle
+    // Mobile Toggle
+    const mobileBtn = document.getElementById('mobile-menu-btn');
+    if (mobileBtn) {
+      mobileBtn.addEventListener('click', () => {
+        document.getElementById('mobile-menu').classList.toggle('hidden');
+      });
+    }
+  </script>
+</body>
+
+</html>
