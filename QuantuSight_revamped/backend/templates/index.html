@@ -10,8 +10,12 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <!-- Particle Background -->
     <script src="https://cdn.jsdelivr.net/npm/particles.js"></script>
+    <script src="{{ url_for('static', filename='js/quantum-circuit.min.js') }}"></script>
 
     <style>
         body {
@@ -279,6 +283,100 @@
             border-top-color: #00ffcc;
             animation: spin 2s linear infinite reverse;
         }
+
+        /* Circuit Builder Styles (adapted for Viewer) */
+        .gate {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            user-select: none;
+            font-weight: 700;
+            color: white;
+            font-size: 11px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            z-index: 10;
+        }
+
+        /* Gate Colors */
+        .gate-h {
+            background: #8e24aa;
+        }
+
+        .gate-x {
+            background: #1e88e5;
+        }
+
+        .gate-y {
+            background: #43a047;
+        }
+
+        .gate-z {
+            background: #fb8c00;
+        }
+
+        .gate-rx,
+        .gate-ry,
+        .gate-rz {
+            background: #aa00ff;
+        }
+
+        .gate-cx-control {
+            background: #ffca28;
+            color: black;
+            border-radius: 50%;
+            width: 14px;
+            height: 14px;
+        }
+
+        .gate-cx-target {
+            background: #26c6da;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 16px;
+            line-height: 24px;
+        }
+
+        .gate-measure {
+            background: #e53935;
+        }
+
+        /* Circuit Grid */
+        .circuit-row {
+            display: flex;
+            align-items: center;
+            height: 40px;
+            position: relative;
+            margin-bottom: 8px;
+        }
+
+        .qubit-label {
+            width: 40px;
+            font-weight: 600;
+            color: #c084fc;
+            font-size: 11px;
+            text-align: right;
+            padding-right: 8px;
+            flex-shrink: 0;
+        }
+
+        .circuit-wire {
+            flex-grow: 1;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.15);
+            position: relative;
+            min-width: 400px;
+            /* Ensure scroll */
+            display: flex;
+            align-items: center;
+        }
+
+        .circuit-wire::before {
+            /* Dashed line effect or solid? Solid for now */
+        }
     </style>
 </head>
 
@@ -307,7 +405,9 @@
                     class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Jobs</a>
                 <a href="{{ url_for('local_sim') }}"
                     class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Simulator</a>
-                <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+                <a href="{{ url_for('calibration_page') }}"
+                    class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Calibration</a>
+                <a href="https://mlfrombusinessman.streamlit.app/" target="_blank"
                     class="text-sm font-medium text-gray-400 hover:text-white transition-colors">ML Insights</a>
             </div>
 
@@ -357,7 +457,9 @@
             <a href="{{ url_for('dashboard') }}" class="text-purple-400 font-bold">Dashboard</a>
             <a href="{{ url_for('quantum_jobs') }}" class="text-gray-400 hover:text-white font-medium">Jobs</a>
             <a href="{{ url_for('local_sim') }}" class="text-gray-400 hover:text-white font-medium">Simulator</a>
-            <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+            <a href="{{ url_for('calibration_page') }}"
+                class="text-gray-400 hover:text-white font-medium">Calibration</a>
+            <a href="https://mlfrombusinessman.streamlit.app/" target="_blank"
                 class="text-gray-400 hover:text-white font-medium">ML Insights</a>
             {% if not user %}
             <a href="/login"
@@ -640,7 +742,10 @@
 
             <div class="border-b border-gray-600 flex gap-6 mb-4 text-sm overflow-x-auto">
                 <button class="tab-btn active" data-tab="circuit">Circuit</button>
-                <button class="tab-btn" data-tab="histogram">Histogram</button>
+                <button class="tab-btn" data-tab="histogram" id="tab-btn-histogram">Histogram</button>
+                <button class="tab-btn" data-tab="estimator" id="tab-btn-estimator"
+                    style="display:none;">Estimator</button>
+                <button class="tab-btn" data-tab="qsphere" id="tab-btn-qsphere">Q-Sphere</button>
                 <button class="tab-btn" data-tab="raw">Raw Data</button>
             </div>
 
@@ -651,7 +756,7 @@
             overflow-y: auto; 
             max-width: 100%; 
             max-height: 500px; 
-            border: 1px solid rgba(255,255,255,0.1); 
+            border: 1px solid rgba(255,b255,255,0.1); 
             padding: 4px;
             background-color: #1f1f2e;">
                     <img id="job-circuit-img" src="" alt="Circuit diagram"
@@ -662,6 +767,24 @@
             <div id="tab-histogram" class="tab-content hidden">
                 <h4 class="mb-2">Measurement Histogram</h4>
                 <canvas id="histogramChart"></canvas>
+            </div>
+
+            <div id="tab-estimator" class="tab-content hidden">
+                <h4 class="mb-2">Expectation Values</h4>
+                <div class="h-[300px] w-full bg-[#0b0f19] rounded-lg p-2 border border-gray-700">
+                    <canvas id="estimatorChart"></canvas>
+                </div>
+            </div>
+
+            <div id="tab-qsphere"
+                class="tab-content hidden h-[400px] w-full relative bg-[#0b0f19] rounded-lg border border-gray-700 overflow-hidden">
+                <div id="qsphere-container" class="absolute inset-0"></div>
+                <div
+                    class="absolute top-2 left-2 z-10 bg-black/50 p-2 rounded text-xs text-gray-300 pointer-events-none">
+                    <p>🔴 High Probability</p>
+                    <p>🔵 Low Probability</p>
+                    <p class="mt-1">🖱️ Rotate/Zoom</p>
+                </div>
             </div>
 
             <div id="tab-raw" class="tab-content hidden">
@@ -1053,7 +1176,11 @@
                 <div class="grid grid-cols-2 gap-2 text-sm">
                     <p><b>Backend:</b> ${job.backend}</p>
                     <p><b>Qubits:</b> ${job.qubits}</p>
-                    <p><b>Program:</b> ${job.program}</p>
+                    <p><b>Program:</b> 
+                        <span class="${job.program === 'estimator' ? 'text-purple-400 font-bold' : 'text-blue-400'}">
+                            ${job.program === 'estimator' ? '📊 Estimator' : job.program === 'sampler' ? '🎲 Sampler' : job.program}
+                        </span>
+                    </p>
                     <p><b>User:</b> ${job.user}</p>
                     <p><b>Usage:</b> ${job.usage}</p>
                     <p><b>Submitted:</b> ${formatDate(job.creation_date)}</p>
@@ -1146,15 +1273,26 @@
 
             try {
                 const shouldFetch = (job.status === 'DONE' || job.status === 'COMPLETED');
-                console.log("Job Status:", job.status, "Should fetch histogram?", shouldFetch);
-
-                // Simulate sleek loading delay + Data Fetching
                 const minDelay = new Promise(resolve => setTimeout(resolve, 600));
+                if (job.program === 'estimator') {
+                    document.getElementById("tab-btn-histogram").style.display = "none";
+                    document.getElementById("tab-btn-qsphere").style.display = "none";
+                    document.getElementById("tab-btn-estimator").style.display = "block";
 
-                // Add timeout to fetch to prevent infinite hanging
-                const dataFetch = shouldFetch
-                    ? loadHistogramData(job.job_id)
-                    : Promise.resolve();
+                    // Switch to Estimator tab if not already there (or default to it)
+                    document.querySelector('.tab-btn[data-tab="estimator"]').click();
+
+                    var dataFetch = shouldFetch ? loadEstimatorData(job.job_id) : Promise.resolve();
+                } else {
+                    document.getElementById("tab-btn-histogram").style.display = "block";
+                    document.getElementById("tab-btn-qsphere").style.display = "block";
+                    document.getElementById("tab-btn-estimator").style.display = "none";
+
+                    // Switch to Circuit (default)
+                    document.querySelector('.tab-btn[data-tab="circuit"]').click();
+
+                    var dataFetch = shouldFetch ? loadHistogramData(job.job_id) : Promise.resolve();
+                }
 
                 // Race against a 15s timeout
                 const timeoutPromise = new Promise(resolve => setTimeout(resolve, 15000));
@@ -1181,6 +1319,9 @@
                     const labels = Object.keys(res.data.counts);
                     const values = Object.values(res.data.counts);
                     const labelMap = res.data.label_map;
+
+                    // Save full counts for Q-Sphere (avoid "Others" grouping)
+                    window.currentJobCounts = res.data.full_counts || res.data.counts;
 
                     console.log("Processed labels:", labels);
                     console.log("Processed values:", values);
@@ -1229,6 +1370,76 @@
             }
         }
 
+        async function loadEstimatorData(jobId) {
+            try {
+                console.log("Fetching Estimator data for job:", jobId);
+                // Call result endpoint which now includes estimator_data
+                const res = await axios.get(`/api/job/${jobId}/result`);
+                console.log("Estimator response:", res.data);
+
+                if (res.data.estimator_data) {
+                    const data = res.data.estimator_data;
+                    const values = data.values; // Array of numbers
+                    const stds = data.stds;     // Array of numbers
+
+                    // Generate labels: Observable 0, Observable 1...
+                    const labels = values.map((_, i) => `Observable ${i}`);
+
+                    if (window.estimatorChart && typeof window.estimatorChart.destroy === "function") {
+                        window.estimatorChart.destroy();
+                    }
+
+                    const ctx = document.getElementById("estimatorChart").getContext("2d");
+                    window.estimatorChart = new Chart(ctx, {
+                        type: "bar",
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: "Expectation Value",
+                                data: values,
+                                backgroundColor: "rgba(147, 51, 234, 0.6)", // Purple
+                                borderColor: "rgba(147, 51, 234, 1)",
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                tooltip: {
+                                    callbacks: {
+                                        afterLabel: function (context) {
+                                            const idx = context.dataIndex;
+                                            const std = stds[idx];
+                                            return `Standard Deviation: ±${std}`;
+                                        }
+                                    }
+                                },
+                                legend: { display: true }
+                            },
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    title: { display: true, text: "Expectation Value <O>" },
+                                    grid: { color: "rgba(255,255,255,0.1)" }
+                                },
+                                x: {
+                                    grid: { display: false }
+                                }
+                            }
+                        }
+                    });
+                    console.log("Estimator chart created.");
+                } else {
+                    console.warn("No estimator_data found in response.");
+                    document.getElementById("tab-estimator").innerHTML = "<p class='text-red-400 p-4'>No estimator data available.</p>";
+                }
+            } catch (err) {
+                console.error("Estimator fetch failed:", err);
+                document.getElementById("tab-estimator").innerHTML = "<p class='text-red-400 p-4'>Failed to load data.</p>";
+            }
+        }
+
         async function showJobCircuit(jobId) {
             console.log("showJobCircuit called for ID:", jobId);
             const container = document.getElementById("job-circuit-container");
@@ -1236,46 +1447,20 @@
 
             // 1. Reset & Show Loading
             container.innerHTML = `
-            <div id="circuit-loader" class="flex flex-col items-center justify-center h-48 space-y-4">
+            <div id="circuit-loader" class="flex flex-col items-center justify-center h-[500px] space-y-4">
                 <div class="spinner border-4 border-blue-500 border-t-transparent rounded-full w-12 h-12 animate-spin"></div>
-                <p class="text-blue-300 animate-pulse font-mono">Loading Circuit Data...</p>
+                <p class="text-purple-300 animate-pulse font-mono">Drawing Circuit Schematic...</p>
             </div>
             `;
 
             try {
-                // 2. Fetch QASM Data (Client-Side Rendering)
+                // 2. Fetch QASM Data
                 const qasmRes = await axios.get(`/quantum/api/get-circuit-qasm/${jobId}`);
 
                 if (qasmRes.data && qasmRes.data.ok) {
                     const qasmStr = qasmRes.data.qasm;
-
-                    // 3. Render using QuantumCircuit Library
-                    try {
-                        const circuit = new QuantumCircuit();
-                        circuit.importQASM(qasmStr);
-                        const svg = circuit.exportSVG(true);
-
-                        container.innerHTML = `
-                            <div class="p-4 bg-white rounded overflow-auto">
-                                ${svg}
-                            </div>
-                        `;
-
-                        // Copy Button
-                        const btn = document.createElement("button");
-                        btn.className = "mt-2 px-3 py-1 bg-gray-700 hover:bg-gray-600 text-xs rounded text-white block";
-                        btn.innerText = "Copy QASM";
-                        btn.onclick = () => {
-                            navigator.clipboard.writeText(qasmStr);
-                            btn.innerText = "Copied!";
-                            setTimeout(() => btn.innerText = "Copy QASM", 2000);
-                        };
-                        container.appendChild(btn);
-
-                    } catch (renderErr) {
-                        console.error("Rendering failed:", renderErr);
-                        container.innerHTML = `<div class="text-red-400 p-4 text-center">Failed to render circuit: invalid QASM data.</div>`;
-                    }
+                    // Render 2D Schematic
+                    renderSchematicCircuit(container, qasmStr);
                 } else {
                     container.innerHTML = `<div class="text-gray-400 p-4 text-center">No circuit data available.</div>`;
                 }
@@ -1285,8 +1470,293 @@
             }
         }
 
+        function render3DCircuit(container, qasmStr) {
+            container.innerHTML = ""; // Clear loader
+
+            // --- CONSTANTS ---
+            const ROW_SPACING = 2.5;
+            const GATE_SPACING = 3.0; // Z-axis duration
+            const GATE_SIZE = 1.2;
+
+            // --- PARSE QASM (Simple Parser) ---
+            const lines = qasmStr.split('\n');
+            let numQubits = 5; // Default fallback
+            const gates = []; // { type: 'h', qubits: [0], params: [] }
+
+            lines.forEach(line => {
+                line = line.trim();
+                // 1. QReg extraction "qreg q[127];"
+                const qregMatch = line.match(/^qreg\s+\w+\[(\d+)\];/);
+                if (qregMatch) numQubits = parseInt(qregMatch[1]);
+
+                // 2. Gate instruction extraction "h q[0];" or "cx q[0],q[1];" or "rz(0.5) q[0];"
+                // Basic regex for standardgates
+                if (line.includes(";") && !line.startsWith("qreg") && !line.startsWith("creg") && !line.startsWith("OPENQASM") && !line.startsWith("include") && !line.startsWith("barrier") && !line.startsWith("measure")) {
+                    const parts = line.replace(';', '').split(' ');
+                    let gateName = parts[0];
+                    let params = "";
+
+                    // Handle params like rz(0.123)
+                    if (gateName.includes('(')) {
+                        [gateName, params] = gateName.split('(');
+                        params = params.replace(')', '');
+                    }
+
+                    const qubitParts = parts[1].split(','); // ["q[0]", "q[1]"]
+                    const qubitIndices = qubitParts.map(q => {
+                        const m = q.match(/\[(\d+)\]/);
+                        return m ? parseInt(m[1]) : 0;
+                    });
+
+                    gates.push({ type: gateName, qubits: qubitIndices, params: params });
+                }
+                // Handle explicit barrier or measure if we want visuals? Skip for now to keep view clean.
+            });
+
+            // Clamp huge circuits for performance
+            if (numQubits > 20) numQubits = 20; // Show first 20 qubits only to avoid lag
+            const displayGates = gates.slice(0, 300); // Limit deep circuits
+
+            // --- THREE.JS SETUP ---
+            const width = container.clientWidth || 600;
+            const height = 500;
+
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b0f19);
+            scene.fog = new THREE.FogExp2(0x0b0f19, 0.02); // Distance fog
+
+            const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
+            camera.position.set(-5, 5, 10);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(width, height);
+            container.appendChild(renderer.domElement);
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xff00cc, 0.8);
+            dirLight.position.set(5, 10, 7);
+            scene.add(dirLight);
+            const blueLight = new THREE.PointLight(0x00ffff, 0.5, 50);
+            blueLight.position.set(0, 2, 0);
+            scene.add(blueLight);
+
+
+            // --- BUILD CIRCUIT VISUALS ---
+
+            // 1. Quantum Rails (Qubits) - Glowing lines extending into Z
+            const railGeo = new THREE.CylinderGeometry(0.1, 0.1, displayGates.length * GATE_SPACING + 10, 8);
+            railGeo.rotateX(Math.PI / 2); // Lay flat roughly
+            const railMat = new THREE.MeshPhongMaterial({
+                color: 0x222244,
+                emissive: 0x111133,
+                shininess: 100
+            });
+
+            for (let i = 0; i < numQubits; i++) {
+                const rail = new THREE.Mesh(railGeo, railMat);
+                rail.position.set(i * ROW_SPACING, 0, (displayGates.length * GATE_SPACING) / 2);
+                scene.add(rail);
+
+                // Label
+                // (Skipping text sprites for simplicity, row index implies qubit index)
+            }
+
+            // 2. Gates Placement
+            // We need to track the "time cursor" for each qubit to stack gates
+            const qubitCursors = new Array(numQubits).fill(0);
+
+            // Gate Colors
+            const gateColors = {
+                'x': 0xff3366, 'y': 0xff3366, 'z': 0xff3366,
+                'h': 0xffcc00,
+                'cx': 0x00ccff, 'cz': 0x00ccff,
+                'rz': 0xcc00ff, 'rx': 0xcc00ff, 'ry': 0xcc00ff,
+                'default': 0x00ff99
+            };
+
+            displayGates.forEach((gate) => {
+                const qIndices = gate.qubits;
+                // Find max cursor among involved qubits to align gate
+                let startZ = 0;
+                qIndices.forEach(q => { if (q < numQubits) startZ = Math.max(startZ, qubitCursors[q]); });
+
+                startZ += GATE_SPACING; // Move forward
+
+                // Update cursors
+                qIndices.forEach(q => { if (q < numQubits) qubitCursors[q] = startZ; });
+
+                if (qIndices.some(q => q >= numQubits)) return; // Skip if qubit out of range
+
+                const color = gateColors[gate.type] || gateColors['default'];
+                const mat = new THREE.MeshPhongMaterial({ color: color, transparent: true, opacity: 0.9 });
+                const geometry = new THREE.BoxGeometry(GATE_SIZE, GATE_SIZE, GATE_SIZE);
+
+                // Multi-qubit gate (Control Line + Target)
+                if (qIndices.length > 1) {
+                    const q1 = qIndices[0]; // Control
+                    const q2 = qIndices[1]; // Target
+
+                    // Control Dot
+                    const dotGeo = new THREE.SphereGeometry(0.4, 16, 16);
+                    const dot = new THREE.Mesh(dotGeo, mat);
+                    dot.position.set(q1 * ROW_SPACING, 0, startZ);
+                    scene.add(dot);
+
+                    // Target Box
+                    const target = new THREE.Mesh(geometry, mat);
+                    target.position.set(q2 * ROW_SPACING, 0, startZ);
+                    scene.add(target);
+
+                    // Connecting Line
+                    const lineGeo = new THREE.CylinderGeometry(0.05, 0.05, Math.abs(q1 - q2) * ROW_SPACING, 4);
+                    lineGeo.rotateZ(Math.PI / 2);
+                    const line = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+                    // Center the line between q1 and q2
+                    const centerX = (q1 * ROW_SPACING + q2 * ROW_SPACING) / 2;
+                    line.position.set(centerX, 0, startZ);
+                    scene.add(line);
+
+                } else {
+                    // Single Qubit Gate
+                    const box = new THREE.Mesh(geometry, mat);
+                    box.position.set(qIndices[0] * ROW_SPACING, 0, startZ);
+                    scene.add(box);
+                }
+            });
+
+            // Adjust Camera Target
+            controls.target.set(Math.min(numQubits, 5) * ROW_SPACING / 2, 0, 10);
+            controls.update();
+
+            // --- ANIMATION LOOP ---
+            function animate() {
+                // If container removed, stop
+                if (!document.body.contains(container)) return;
+
+                requestAnimationFrame(animate);
+                controls.update();
+
+                // Slight camera drift for dynamic feel
+                // camera.position.z += 0.01; 
+
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            console.log("3D Circuit Tunnel Rendered.");
+        }
+
+
+        function renderSchematicCircuit(container, qasmStr) {
+            container.innerHTML = "";
+            container.style.overflowX = "auto";
+            container.style.padding = "20px";
+            container.style.backgroundColor = "#1e1e1e"; // Dark background for SVG
+
+            try {
+                if (typeof QuantumCircuit === 'undefined') {
+                    throw new Error("QuantumCircuit library not loaded.");
+                }
+
+                const circuit = new QuantumCircuit();
+                circuit.importQASM(qasmStr);
+
+                // Styling options?
+                // The library produces SVG. We can try to style it via CSS.
+                // Or we can traverse SVG to change colors.
+
+                const svg = circuit.exportSVG(true);
+
+                const wrapper = document.createElement('div');
+                wrapper.innerHTML = svg;
+
+                // Post-process SVG for Dark Mode
+                const svgEl = wrapper.querySelector('svg');
+                if (svgEl) {
+                    // ALLOW HORIZONTAL SCROLL: Do not force width to 100%
+                    svgEl.style.width = "auto";
+                    svgEl.style.minWidth = "100%"; // Fill at least the container
+                    svgEl.style.height = "auto";
+                    svgEl.style.overflow = "visible";
+
+                    // --- ADVANCED STYLING ---
+
+                    // 1. Wires (Lines & Paths)
+                    svgEl.querySelectorAll('line, path').forEach(el => {
+                        const stroke = el.getAttribute('stroke');
+                        if (!stroke || stroke === 'black' || stroke === '#000000') {
+                            el.setAttribute('stroke', '#94a3b8'); // Slate-400 (Wires)
+                            el.setAttribute('stroke-width', '2');
+                        }
+                    });
+
+                    // 2. Gates (Rects)
+                    svgEl.querySelectorAll('rect').forEach(el => {
+                        el.setAttribute('fill', '#0f172a'); // Slate-900 (Dark BG)
+                        el.setAttribute('stroke', '#0ea5e9'); // Sky-500 (Default Border)
+                        el.setAttribute('stroke-width', '2');
+                        el.setAttribute('rx', '6'); // Rounded Corners
+                        el.setAttribute('ry', '6');
+                    });
+
+                    // 3. Text & Gate Formatting
+                    svgEl.querySelectorAll('text').forEach(el => {
+                        el.setAttribute('fill', '#e2e8f0'); // Slate-200
+                        el.style.fontFamily = "'Inter', sans-serif";
+                        el.style.fontWeight = "600";
+                        el.style.fontSize = "13px";
+
+                        // Color-coding based on Gate Type (Text content)
+                        const txt = el.textContent.trim();
+                        // Find sibling rect (QuantumCircuit often groups them)
+                        const parent = el.parentElement; // <g> usually
+                        if (parent) {
+                            const rect = parent.querySelector('rect');
+                            if (rect) {
+                                if (txt === 'H') {
+                                    rect.setAttribute('stroke', '#d946ef'); // Fuchsia (Hadamard)
+                                    rect.setAttribute('fill', 'rgba(217, 70, 239, 0.1)');
+                                } else if (['X', 'Y', 'Z'].includes(txt)) {
+                                    rect.setAttribute('stroke', '#22c55e'); // Green (Pauli)
+                                    rect.setAttribute('fill', 'rgba(34, 197, 94, 0.1)');
+                                } else if (txt === 'M' || txt.includes('Meas')) {
+                                    rect.setAttribute('stroke', '#f97316'); // Orange (Measure)
+                                    rect.setAttribute('fill', 'rgba(249, 115, 22, 0.1)');
+                                }
+                            }
+                        }
+                    });
+
+                    // 4. Control Dots (Circles)
+                    svgEl.querySelectorAll('circle').forEach(el => {
+                        el.setAttribute('fill', '#0ea5e9');
+                        el.setAttribute('stroke', '#0ea5e9');
+                    });
+                }
+
+                container.appendChild(wrapper);
+                console.log("Schematic Circuit Rendered via QuantumCircuit.");
+
+            } catch (e) {
+                console.error("Render error:", e);
+                container.innerHTML = `<div class="p-4 text-red-400 font-mono">
+                    <p>Error rendering circuit:</p>
+                    <p class="text-sm">${e.message}</p>
+                    <p class="mt-2 text-xs text-gray-500">Raw QASM:</p>
+                    <pre class="text-xs bg-black p-2 mt-1 rounded">${qasmStr}</pre>
+                </div>`;
+            }
+        }
+
         function closeModal() {
             document.getElementById("job-modal").classList.add("hidden");
+            window.currentJobCounts = null;
         }
 
         // ==================== UTILITY FUNCTIONS ====================
@@ -1442,8 +1912,17 @@
                     btn.classList.add("active");
                     document.querySelectorAll(".tab-content").forEach(tab => tab.classList.add("hidden"));
                     document.getElementById("tab-" + btn.dataset.tab).classList.remove("hidden");
+
                     if (btn.dataset.tab === "circuit" && window.currentJobId) {
                         showJobCircuit(window.currentJobId);
+                    }
+                    if (btn.dataset.tab === "qsphere") {
+                        // Render if data exists, otherwise wait for fetch
+                        if (window.currentJobCounts) {
+                            renderQSphere(window.currentJobCounts);
+                        } else {
+                            document.getElementById("qsphere-container").innerHTML = "<p class='text-gray-400 p-4'>Loading or No Data...</p>";
+                        }
                     }
                 });
             });
@@ -1470,6 +1949,226 @@
             renderLastSynced();
         });
 
+        // ==================== Q-SPHERE VISUALIZATION ====================
+        let qsScene, qsCamera, qsRenderer, qsControls, qsGroup;
+        let qsRaycaster, qsMouse;
+        let qsTooltip;
+
+        function initQSphere() {
+            const container = document.getElementById("qsphere-container");
+            if (!container || qsRenderer) return;
+
+            // Scene Setup
+            qsScene = new THREE.Scene();
+            qsScene.background = new THREE.Color(0x0b0f19);
+
+            // Camera
+            qsCamera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            qsCamera.position.set(0, 0, 15);
+
+            // Renderer
+            qsRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            qsRenderer.setSize(container.clientWidth, container.clientHeight);
+            container.appendChild(qsRenderer.domElement);
+
+            // Controls
+            qsControls = new THREE.OrbitControls(qsCamera, qsRenderer.domElement);
+            qsControls.enableDamping = true;
+            qsControls.dampingFactor = 0.05;
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            qsScene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+            dirLight.position.set(5, 5, 5);
+            qsScene.add(dirLight);
+
+            // Group for nodes
+            qsGroup = new THREE.Group();
+            qsScene.add(qsGroup);
+
+            // Raycaster for Hover
+            qsRaycaster = new THREE.Raycaster();
+            qsMouse = new THREE.Vector2();
+
+            // Tooltip
+            qsTooltip = document.createElement('div');
+            qsTooltip.style.position = 'absolute';
+            qsTooltip.style.padding = '8px';
+            qsTooltip.style.background = 'rgba(0, 0, 0, 0.9)';
+            qsTooltip.style.color = '#00f5ff';
+            qsTooltip.style.borderRadius = '4px';
+            qsTooltip.style.pointerEvents = 'none';
+            qsTooltip.style.display = 'none';
+            qsTooltip.style.fontSize = '12px';
+            qsTooltip.style.fontFamily = 'monospace';
+            qsTooltip.style.border = '1px solid #00f5ff';
+            container.parentElement.appendChild(qsTooltip);
+
+            // Events
+            container.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('resize', onWindowResize);
+
+            animateQSphere();
+        }
+
+        function renderQSphere(counts) {
+            if (!qsGroup) initQSphere();
+
+            // Clear existing children from group
+            while (qsGroup.children.length > 0) {
+                const child = qsGroup.children[0];
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) child.material.dispose();
+                qsGroup.remove(child);
+            }
+
+            // Reference Mesh (Wireframe Sphere)
+            const geometry = new THREE.SphereGeometry(4, 32, 32);
+            const edges = new THREE.EdgesGeometry(geometry);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x333333 }));
+            qsGroup.add(line);
+
+            // Process Counts
+            const states = Object.keys(counts);
+            if (states.length === 0) return;
+
+            const totalNodes = states.length;
+            const sphereGeo = new THREE.SphereGeometry(1, 16, 16); // Base size 1, scaled later
+            const sphereMat = new THREE.MeshPhongMaterial({ color: 0xffffff }); // Color set per instance
+            const instancedMesh = new THREE.InstancedMesh(sphereGeo, sphereMat, totalNodes);
+
+            const numQubits = states[0].length;
+            const maxVal = Math.max(...Object.values(counts));
+
+            const dummy = new THREE.Object3D();
+            const color = new THREE.Color();
+            const lowColor = new THREE.Color(0x4a00e0); // Quantum Purple
+            const highColor = new THREE.Color(0x00f5ff); // Quantum Cyan
+
+            // Helper to store data for raycasting
+            instancedMesh.userData.states = [];
+
+            let instanceIndex = 0;
+
+            // Group states by Hamming weight for position calculation
+            const weightGroups = {};
+            for (let i = 0; i <= numQubits; i++) weightGroups[i] = [];
+
+            states.forEach(state => {
+                const weight = (state.match(/1/g) || []).length;
+                weightGroups[weight].push({ state, count: counts[state] });
+            });
+
+            Object.keys(weightGroups).forEach(w => {
+                const weight = parseInt(w);
+                const items = weightGroups[w];
+                if (items.length === 0) return;
+
+                // Latitude: 0 weight -> North Pole (Theta=0), Max weight -> South Pole (Theta=PI)
+                const theta = (weight / numQubits) * Math.PI;
+                // Longitude: Distribute evenly
+                const phiStep = (2 * Math.PI) / items.length;
+
+                items.forEach((item, index) => {
+                    const phi = index * phiStep;
+
+                    // Spherical to Cartesian (r=4)
+                    const r = 4;
+                    const x = r * Math.sin(theta) * Math.cos(phi);
+                    const z = r * Math.sin(theta) * Math.sin(phi);
+                    const y = r * Math.cos(theta);
+
+                    // Visualization Properties
+                    const intensity = item.count / maxVal;
+
+                    // Color Interpolation: Purple -> Cyan
+                    color.lerpColors(lowColor, highColor, intensity);
+
+                    // Size: Proportional to probability (0.1 to 0.4)
+                    const scale = 0.1 + (intensity * 0.4);
+
+                    dummy.position.set(x, y, z);
+                    dummy.scale.set(scale, scale, scale);
+                    dummy.updateMatrix();
+
+                    instancedMesh.setMatrixAt(instanceIndex, dummy.matrix);
+                    instancedMesh.setColorAt(instanceIndex, color);
+
+                    // Store state data for this instance index
+                    instancedMesh.userData.states[instanceIndex] = { state: item.state, count: item.count };
+
+                    instanceIndex++;
+                });
+            });
+
+            instancedMesh.instanceMatrix.needsUpdate = true;
+            instancedMesh.instanceColor.needsUpdate = true;
+            qsGroup.add(instancedMesh);
+        }
+        function onMouseMove(event) {
+            const container = document.getElementById("qsphere-container");
+            if (!container) return;
+            const rect = container.getBoundingClientRect();
+
+            qsMouse.x = ((event.clientX - rect.left) / container.clientWidth) * 2 - 1;
+            qsMouse.y = -((event.clientY - rect.top) / container.clientHeight) * 2 + 1;
+
+            if (qsRaycaster) {
+                qsRaycaster.setFromCamera(qsMouse, qsCamera);
+                const intersects = qsRaycaster.intersectObjects(qsGroup.children);
+
+                if (intersects.length > 0) {
+                    const intersection = intersects[0];
+                    const obj = intersection.object;
+                    const instanceId = intersection.instanceId;
+
+                    // Handle InstancedMesh Interaction
+                    if (obj instanceof THREE.InstancedMesh && instanceId !== undefined) {
+                        const data = obj.userData.states[instanceId];
+                        if (data) {
+                            qsTooltip.style.display = 'block';
+                            // Position tooltip near mouse but keep it within container bounds
+                            qsTooltip.style.left = (event.clientX - rect.left + 15) + 'px';
+                            qsTooltip.style.top = (event.clientY - rect.top + 15) + 'px';
+
+                            // Enhanced Tooltip Content
+                            qsTooltip.innerHTML = `
+                                <div style="border-bottom: 1px solid #4a00e0; padding-bottom: 4px; margin-bottom: 4px; font-weight: bold; color: var(--quantum-pink);">State: <span style="font-family: monospace;">|${data.state}⟩</span></div>
+                                <div style="color: var(--quantum-cyan);">Count: ${data.count}</div>
+                            `;
+                            document.body.style.cursor = 'pointer';
+                        }
+                    }
+                    // Fallback for regular meshes (if any)
+                    else if (obj.userData && obj.userData.state) {
+                        qsTooltip.style.display = 'block';
+                        qsTooltip.style.left = (event.clientX - rect.left + 10) + 'px';
+                        qsTooltip.style.top = (event.clientY - rect.top + 10) + 'px';
+                        qsTooltip.innerHTML = `State: <b>${obj.userData.state}</b><br>Count: ${obj.userData.count}`;
+                        document.body.style.cursor = 'pointer';
+                    }
+                } else {
+                    qsTooltip.style.display = 'none';
+                    document.body.style.cursor = 'default';
+                }
+            }
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById("qsphere-container");
+            if (container && qsCamera && qsRenderer) {
+                qsCamera.aspect = container.clientWidth / container.clientHeight;
+                qsCamera.updateProjectionMatrix();
+                qsRenderer.setSize(container.clientWidth, container.clientHeight);
+            }
+        }
+
+        function animateQSphere() {
+            requestAnimationFrame(animateQSphere);
+            if (qsControls) qsControls.update();
+            if (qsRenderer && qsScene && qsCamera) qsRenderer.render(qsScene, qsCamera);
+        }
     </script>
 </body>
 

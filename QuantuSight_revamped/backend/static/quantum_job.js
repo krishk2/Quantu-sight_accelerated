@@ -59,6 +59,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Initial Drag Setup (for palette items)
   setupPaletteDraggables();
+  // Initial Drag Setup (for palette items)
+  setupPaletteDraggables();
+
+  // Undo/Redo Keyboard Shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key === 'z') {
+      e.preventDefault();
+      undo();
+    }
+    if (e.ctrlKey && e.key === 'y') {
+      e.preventDefault();
+      redo();
+    }
+  });
+
+  // Setup Job Type Toggle
+  // Setup Job Type Toggle
+  const jobTypeSelect = document.getElementById("job-type");
+  const observablesField = document.getElementById("observables-field");
+  if (jobTypeSelect && observablesField) {
+    jobTypeSelect.addEventListener("change", (e) => {
+      if (e.target.value === "estimator") {
+        observablesField.classList.remove("hidden");
+      } else {
+        observablesField.classList.add("hidden");
+      }
+    });
+  }
 });
 
 // --- Mode Toggle ---
@@ -155,6 +183,7 @@ function renderGrid() {
         // Remove on click
         gdiv.addEventListener('click', (e) => {
           e.stopPropagation();
+          saveState();
           grid[r][c] = null;
           renderGrid(); // Re-render to clear
         });
@@ -202,6 +231,7 @@ function handleDrop(ev) {
   if (col < 0) col = 0;
   if (col >= nSteps) col = nSteps - 1;
 
+  saveState();
   onDropGate(gateType, row, col);
 }
 
@@ -241,24 +271,28 @@ function onDropGate(gateType, row, col) {
 // --- Controls ---
 function setupControls() {
   document.getElementById('add-qubit').addEventListener('click', () => {
+    saveState();
     grid.push(new Array(nSteps).fill(null));
     nQubits++;
     renderGrid();
   });
   document.getElementById('remove-qubit').addEventListener('click', () => {
     if (nQubits > 1) {
+      saveState();
       grid.pop();
       nQubits--;
       renderGrid();
     }
   });
   document.getElementById('add-step').addEventListener('click', () => {
+    saveState();
     for (let r = 0; r < nQubits; r++) grid[r].push(null);
     nSteps++;
     renderGrid();
   });
   document.getElementById('remove-step').addEventListener('click', () => {
     if (nSteps > 1) {
+      saveState();
       for (let r = 0; r < nQubits; r++) grid[r].pop();
       nSteps--;
       renderGrid();
@@ -319,13 +353,19 @@ async function submitJob() {
       // --- BUILDER SUBMISSION ---
       const backend = document.getElementById("backend").value || "ibm_brisbane";
       const shots = parseInt(document.getElementById("shots").value) || 1024;
+
+      const jobType = document.getElementById("job-type") ? document.getElementById("job-type").value : "sampler";
+      const observables = document.getElementById("observables") ? document.getElementById("observables").value : "";
+
       const circuitPayload = buildCircuitJson();
 
       response = await axios.post("/quantum/api/create-job", {
         backend,
         shots,
         circuit: circuitPayload,
-        mode: "builder"
+        mode: "builder",
+        job_type: jobType,
+        observables: observables
       });
     }
 
@@ -358,4 +398,68 @@ async function submitJob() {
     btn.innerHTML = `<span>Submit Job</span><i data-feather="send" class="w-4 h-4"></i>`;
     feather.replace();
   }
+}
+
+// --- Undo / Redo System ---
+let historyStack = [];
+let redoStack = [];
+
+function saveState() {
+  // Deep copy grid
+  const gridCopy = JSON.parse(JSON.stringify(grid));
+  historyStack.push({
+    grid: gridCopy,
+    nQubits: nQubits,
+    nSteps: nSteps
+  });
+  // Clear redo stack on new action
+  redoStack = [];
+}
+
+function restoreState(state) {
+  grid = state.grid;
+  nQubits = state.nQubits;
+  nSteps = state.nSteps;
+  renderGrid();
+}
+
+function undo() {
+  if (historyStack.length === 0) return;
+
+  // Save current state to redo stack
+  const currentState = {
+    grid: JSON.parse(JSON.stringify(grid)),
+    nQubits: nQubits,
+    nSteps: nSteps
+  };
+  redoStack.push(currentState);
+
+  const prevState = historyStack.pop();
+  restoreState(prevState);
+  showToast("Undo", "info");
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+
+  // Save current state to history stack
+  const currentState = {
+    grid: JSON.parse(JSON.stringify(grid)),
+    nQubits: nQubits,
+    nSteps: nSteps
+  };
+  historyStack.push(currentState);
+
+  const nextState = redoStack.pop();
+  restoreState(nextState);
+  showToast("Redo", "info");
+}
+
+// Simple Toast helper if not globally available
+function showToast(msg, type = 'info') {
+  const t = document.createElement("div");
+  t.className = `fixed bottom-4 right-4 px-4 py-2 rounded shadow-lg text-sm font-bold z-50 animate-bounce ${type === 'info' ? 'bg-gray-800 text-white' : 'bg-red-800 text-white'}`;
+  t.innerText = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1000);
 }

@@ -29,15 +29,8 @@ import google.auth.transport.requests
 from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2 as Sampler
 from qiskit import QuantumCircuit
 from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
-
-# Try importing AerSimulator (might be missing in serverless/Vercel env due to size limits)
-try:
-    from qiskit_aer import AerSimulator
-    HAS_AER = True
-except ImportError:
-    AerSimulator = None
-    HAS_AER = False
-    logging.warning("⚠️ qiskit-aer not found. Local simulation will be disabled.")
+from qiskit_aer import AerSimulator
+# from qiskit.primitives import Sampler # Removed incorrect import
 
 # Blueprints
 from blueprints.quantum_jobs_blueprint import quantum_jobs_bp
@@ -49,7 +42,10 @@ KNOWN_RETIRED_BACKENDS = {
     # Active
     "ibm_brisbane": 127, "ibm_kyoto": 127, "ibm_osaka": 127, "ibm_sherbrooke": 127,
     "ibm_torino": 133, "ibm_fevr": 127, "ibm_nazca": 127, "ibm_cusco": 127, "ibm_strasbourg": 156,
+    "ibm_brisbane": 127, "ibm_kyoto": 127, "ibm_osaka": 127, "ibm_sherbrooke": 127,
+    "ibm_torino": 133, "ibm_fevr": 127, "ibm_nazca": 127, "ibm_cusco": 127, "ibm_strasbourg": 156,
     "ibm_kawasaki": 127, "ibm_quebec": 127, "ibm_rensselaer": 127, 
+    "ibm_fez": 127, "ibm_marrakesh": 156, # Added requested backends 
     # Retired / Legacy
     "ibmq_manila": 5, "ibmq_quito": 5, "ibmq_belem": 5, "ibmq_lima": 5,
     "ibmq_santiago": 5, "ibmq_bogota": 5, "ibmq_jakarta": 7, "ibmq_guadalupe": 16,
@@ -465,6 +461,12 @@ def quantum_jobs():
 def local_sim():
     return render_template("local_sim.html", user=session.get('user'))
 
+@app.route("/calibration")
+@login_required
+def calibration_page():
+    # Default to a known stable backend (switched from osaka to fez per user request)
+    return redirect(url_for('calibration_dynamic', backend_name='ibm_fez'))
+
 
 # ===========================
 # Routes: Auth API
@@ -573,14 +575,28 @@ def update_profile():
 
 @app.route("/api/auth/google")
 def api_google_auth():
-    flow = create_flow("https://dummydaddy.onrender.com/api/auth/google/callback")
+    # Use dynamic URL for callback (works on localhost AND production)
+    redirect_uri = url_for('google_callback', _external=True)
+    
+    # Force HTTPS for production (Render/Heroku/etc)
+    if not redirect_uri.startswith('https') and 'localhost' not in redirect_uri:
+        redirect_uri = redirect_uri.replace('http', 'https')
+
+    flow = create_flow(redirect_uri)
     authorization_url, state = flow.authorization_url()
     session["state"] = state
     return redirect(authorization_url)
 
 @app.route("/api/auth/google/callback")
 def google_callback():
-    flow = create_flow("https://dummydaddy.onrender.com/api/auth/google/callback")
+    # Use dynamic URL for callback matching
+    redirect_uri = url_for('google_callback', _external=True)
+    
+    # Force HTTPS for production
+    if not redirect_uri.startswith('https') and 'localhost' not in redirect_uri:
+        redirect_uri = redirect_uri.replace('http', 'https')
+
+    flow = create_flow(redirect_uri)
 
     # Fetch token
     flow.fetch_token(authorization_response=request.url)
@@ -778,78 +794,134 @@ def api_job_result(job_id):
     """Fetch full result (counts, shots, metadata) for a single job with robust SDK handling."""
     if not service:
         return jsonify({"error": "IBM service not initialized"}), 503
+    
+    # helper for robust attribute access
+    def safe_get(obj, attr, default=None):
+        try:
+            val = getattr(obj, attr, default)
+            if callable(val):
+                return val()
+            return val
+        except:
+            return default
+
+    # helper to recursively convert numpy types to native python types
+    def to_python(obj):
+        if isinstance(obj, np.ndarray):
+            return to_python(obj.tolist())
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.floating):
+            return float(obj)
+        if isinstance(obj, (np.bool_, bool)):
+            return bool(obj)
+        if isinstance(obj, np.generic): # Catch-all for other numpy scalars
+            return str(obj)
+        if isinstance(obj, list):
+            return [to_python(i) for i in obj]
+        if isinstance(obj, dict):
+            return {k: to_python(v) for k, v in obj.items()}
+        return obj
+
     try:
         job = service.job(job_id)
         
-        # Safe Metadata Extraction (using attributes or inputs)
-        jid = getattr(job, "job_id", "") or getattr(job, "id", job_id)
+        # Safe Metadata Extraction
+        jid = safe_get(job, "job_id") or safe_get(job, "id") or job_id
         
-        # Backend Name (Safe access)
-        try:
-             # Try to get object, then name, else string
-            b_obj = safe_call(job, "backend")
-            b_name = getattr(b_obj, "name", "unknown") if b_obj else "unknown"
-        except:
-            b_name = "unknown"
+        # Backend Name
+        b_obj = safe_get(job, "backend")
+        b_name = safe_get(b_obj, "name", "unknown") if b_obj else "unknown"
+        if not isinstance(b_name, str): b_name = str(b_name)
             
         # Status
-        try:
-            status_enum = safe_call(job, "status")
-            status_str = status_enum.name if hasattr(status_enum, "name") else str(status_enum)
-        except:
-            status_str = "UNKNOWN"
-
+        status_enum = safe_get(job, "status")
+        status_str = safe_get(status_enum, "name") if hasattr(status_enum, "name") else str(status_enum)
+        
         # Qubits (Map)
         qubits = KNOWN_RETIRED_BACKENDS.get(b_name, 127)
         if "simulator" in b_name: qubits = "Sim"
 
         # Creation Date
-        c_date = _format_creation(safe_call(job, "creation_date"))
+        raw_date = safe_get(job, "creation_date")
+        c_date = _format_creation(raw_date)
 
-        # Usage (Job metrics)
+        # Usage
+        q_seconds = 0
         try:
             metrics = job.metrics()
             usage = metrics.get("usage", {})
             q_seconds = usage.get("quantum_seconds", 0)
-        except:
-            q_seconds = 0
+        except: pass
             
-        # Shots (from inputs usually)
+        # Shots
         shots = 4000
         try:
            inp = job.inputs
            if inp and "pubs" in inp: shots = inp["pubs"][0][2]
         except: pass
 
+        # Program ID
+        prog_id = safe_get(job, "program_id", "qiskit")
+        
         # Load Result (Expensive part)
         counts = {}
         metadata = {}
+        estimator_data = None
+        
         try:
             res = job.result()
+            logging.info(f"Job Result Type: {type(res)}")
+            
+            # Check for Estimator V2 format (PUBResult) - Generic Sequence Check
+            # PrimitiveResult is a sequence, not necessarily a list
+            if hasattr(res, "__len__") and len(res) > 0:
+                first_pub = res[0]
+                # logging.info(f"First PUB type: {type(first_pub)}, dir: {dir(first_pub)}")
+                
+                if hasattr(first_pub, "data") and hasattr(first_pub.data, "evs"):
+                    # Extract Expectation Values
+                    evs = first_pub.data.evs
+                    stds = first_pub.data.stds
+                    estimator_data = {
+                        "values": evs,
+                        "stds": stds,
+                        "metadata": getattr(first_pub, "metadata", {})
+                    }
+                elif hasattr(first_pub, "data") and hasattr(first_pub.data, "meas"):
+                     counts = first_pub.data.meas.get_counts()
+            
+            # Fallback Check for Sampler V1/V2 if not caught above
+            if not counts and not estimator_data:
+                 if hasattr(res, "get_counts"):
+                     counts = res.get_counts()
+
+            # Global Metadata
             metadata = getattr(res, "metadata", {})
-            if hasattr(res, "get_counts"):
-                counts = res.get_counts()
-            elif isinstance(res, list) and len(res) > 0:
-                counts = res[0].data.meas.get_counts()
+
         except Exception as e:
             logging.warning("Result fetch error (might be ignored for partial data): %s", e)
 
-        return jsonify({
+        response_data = {
             "job_id": jid,
             "backend": b_name,
             "status": status_str.upper(),
             "creation_date": c_date,
             "counts": counts,
+            "estimator_data": estimator_data,
             "metadata": metadata,
-            # Enhanced fields
             "qubits": qubits,
             "shots": shots,
             "usage": f"{q_seconds}s",
-            "cost": 0, # SDK doesn't always show cost easily, default 0
-            "user": "Current User", # SDK doesn't expose owner easily
-            "program": job.program_id if hasattr(job, "program_id") else "qiskit",
+            "cost": 0,
+            "user": "Current User",
+            "program": prog_id,
             "execution_time": q_seconds
-        })
+        }
+        
+        # Convert EVERYTHING to python native types
+        return jsonify(to_python(response_data))
+        
     except Exception as e:
         logging.exception("Failed to fetch job result: %s", e)
         return jsonify({"error": str(e)}), 500
@@ -867,7 +939,7 @@ def job_histogram(job_id):
         return jsonify({
             "counts": short_labels,
             "label_map": label_map,
-            "debug_counts": counts,
+            "full_counts": counts,
             "debug_shrunk": shrunk
         })
     except Exception as e:
@@ -1074,13 +1146,6 @@ def download_calibration_backend(backend_name):
 
 @app.route('/simulate', methods=['POST'])
 def simulate():
-    if not HAS_AER:
-        return jsonify({
-            "error": "Local simulation is disabled on this serverless deployment due to size limits.",
-            "status": "ERROR",
-            "results": {}
-        }), 400
-
     payload = request.json
     if not payload:
         return "Missing payload", 400

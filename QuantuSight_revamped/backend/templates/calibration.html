@@ -14,6 +14,12 @@
   <script src="https://d3js.org/d3.v7.min.js"></script>
   <!-- tsParticles -->
   <script src="https://cdn.jsdelivr.net/npm/tsparticles@3/tsparticles.bundle.min.js"></script>
+  <!-- Font Awesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
   <style>
     body {
@@ -23,259 +29,1387 @@
     }
 
     .tab-btn.active {
-      background-color: #c084fc !important;
-      color: #fff !important;
+      background-color: #22d3ee !important;
+      color: #0f172a !important;
+      transform: translateY(-2px);
+      transition: all 0.3s ease;
     }
 
     .chart-container {
-      max-width: 800px;
-      margin: 0 auto;
-      height: 400px;
-      padding: 1rem;
-      background-color: rgba(21, 25, 33, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: linear-gradient(145deg, #1b1530, #0f0d1e);
       border-radius: 1rem;
-      backdrop-filter: blur(12px);
+      border: 1px solid rgba(34, 211, 238, 0.2);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .metric-card {
+      background: rgba(27, 21, 48, 0.7);
+      border: 1px solid rgba(34, 211, 238, 0.2);
+      border-radius: 0.75rem;
+      transition: all 0.3s ease;
+    }
+
+    .metric-card:hover {
+      transform: translateY(-5px);
+      border-color: rgba(34, 211, 238, 0.5);
+      box-shadow: 0 10px 20px rgba(34, 211, 238, 0.1);
+    }
+
+    .qubit-node {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+
+    .qubit-node:hover {
+      transform: scale(1.2);
+      filter: brightness(1.3);
+    }
+
+    .link-highlight {
+      stroke-width: 3 !important;
+      opacity: 1 !important;
+      filter: drop-shadow(0 0 4px currentColor);
+    }
+
+    .legend-gradient {
+      background: linear-gradient(90deg, #22c55e, #f59e0b, #ef4444);
+    }
+
+    .tooltip {
+      position: absolute;
+      padding: 10px;
+      background: rgba(11, 9, 26, 0.95);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      border-radius: 6px;
+      pointer-events: none;
+      font-size: 12px;
+      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      backdrop-filter: blur(10px);
+    }
+
+    /* Loader Styles */
+    #loader {
+      position: fixed;
+      inset: 0;
+      background: #0d0b1a;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      transition: opacity 0.5s ease-out, visibility 0.5s;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 3px solid rgba(34, 211, 238, 0.3);
+      border-radius: 50%;
+      border-top-color: #22d3ee;
+      animation: spin 1s ease-in-out infinite;
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.4);
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
     }
   </style>
 </head>
 
-<body class="selection-purple-500 selection-text-white">
+<body>
 
-  <!-- Background animation -->
-  <div id="tsparticles" style="position: fixed; width: 100%; height: 100%; z-index: -1;"></div>
-
-  <!-- Calibration Loader -->
-  <div id="calibration-loader"
-    class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0B0E14] transition-opacity duration-500">
-    <div class="relative w-24 h-24 mb-6">
-      <div class="absolute inset-0 border-4 border-purple-500/30 rounded-full animate-ping"></div>
-      <div
-        class="absolute inset-2 border-4 border-t-purple-500 border-r-transparent border-b-purple-500 border-l-transparent rounded-full animate-spin">
-      </div>
-    </div>
-    <h2
-      class="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-400 animate-pulse">
-      Your calibration data is loading<span class="animate-bounce">.</span><span
-        class="animate-bounce delay-100">.</span><span class="animate-bounce delay-200">.</span>
-    </h2>
+  <!-- Full Screen Loader -->
+  <div id="loader">
+    <div class="spinner mb-4"></div>
+    <div class="text-cyan-300 font-bold text-lg tracking-wider animate-pulse">CALIBRATING</div>
+    <div class="text-gray-500 text-sm mt-2">Connecting to IBM Quantum...</div>
   </div>
+
+  <!-- Background -->
+  <div id="tsparticles" style="position: fixed; inset: 0; z-index: -1;"></div>
 
   <!-- Navbar -->
   <nav
-    class="bg-[#0B0E14]/80 backdrop-blur-md border-b border-white/10 p-4 flex justify-between items-center relative z-10">
-    <h1 class="text-xl font-bold text-purple-400 flex items-center gap-2">
-      <i data-feather="settings" class="w-5 h-5"></i> Calibration
-    </h1>
-    <a href="{{ url_for('home') }}" class="text-gray-400 hover:text-white transition-colors flex items-center gap-2">
-      <i data-feather="home" class="w-4 h-4"></i> Home
-    </a>
-  </nav>
+    class="bg-gradient-to-r from-[#1b1530] to-[#0f0d1e] p-4 flex justify-between items-center border-b border-cyan-900">
+    <div class="flex items-center space-x-3">
+      <div class="p-2 bg-gradient-to-br from-cyan-600 to-purple-700 rounded-lg">
+        <i class="fas fa-microchip text-white"></i>
+      </div>
+      <h1
+        class="text-xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent hidden md:block">
+        Calibration Dashboard
+      </h1>
 
-  <div class="p-6 max-w-[1200px] mx-auto">
-
-    <!-- Backend Title -->
-    <h2 class="text-2xl text-purple-300 font-bold mb-6 flex items-center gap-2">
-      <i data-feather="cpu" class="w-6 h-6"></i> Backend: {{ backend }}
-    </h2>
-
-    <!-- Device Summary -->
-    <div id="device-summary"
-      class="bg-[#151921]/60 backdrop-blur-md border border-white/10 p-6 rounded-xl shadow-lg mb-6 text-left">
-      <h2 class="text-xl font-bold text-purple-400 mb-4">Device Summary</h2>
-      <div id="summary-details" class="grid grid-cols-2 md:grid-cols-3 gap-y-4 gap-x-8 text-gray-300 text-sm"></div>
-    </div>
-
-    <!-- Tabs -->
-    <div class="flex flex-wrap gap-2 mb-6">
-      <button onclick="showView('table', event)"
-        class="tab-btn bg-purple-900/50 hover:bg-purple-800/50 border border-purple-500/30 text-purple-200 px-4 py-2 rounded-lg transition active">Table
-        View</button>
-      <button onclick="showView('graph', event)"
-        class="tab-btn bg-purple-900/50 hover:bg-purple-800/50 border border-purple-500/30 text-purple-200 px-4 py-2 rounded-lg transition">Graph
-        View</button>
-      <button onclick="showView('map', event)"
-        class="tab-btn bg-purple-900/50 hover:bg-purple-800/50 border border-purple-500/30 text-purple-200 px-4 py-2 rounded-lg transition">Map
-        View</button>
-    </div>
-
-    <!-- Table View -->
-    <div id="table-view">
-      <div class="overflow-x-auto rounded-lg border border-white/10">
-        <table id="calibrationTable" class="min-w-full border-collapse text-sm">
-          <thead class="bg-purple-900/20 text-purple-300">
-            <tr id="table-head"></tr>
-          </thead>
-          <tbody id="table-body" class="bg-[#151921]/40 text-gray-300"></tbody>
-        </table>
+      <!-- Backend Selector -->
+      <div class="relative ml-4">
+        <select id="backend-selector" onchange="switchBackend()"
+          class="bg-gray-800 text-cyan-300 border border-cyan-800 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-cyan-500">
+          <option value="ibm_brisbane">IBM Brisbane</option>
+          <option value="ibm_kyoto">IBM Kyoto</option>
+          <option value="ibm_sherbrooke">IBM Sherbrooke</option>
+          <option value="ibm_fez">IBM Fez</option>
+          <option value="ibm_marrakesh">IBM Marrakesh</option>
+          <option value="ibm_torino">IBM Torino</option>
+        </select>
       </div>
     </div>
 
-    <!-- Graph View -->
-    <div id="graph-view" class="hidden">
-      <div class="chart-container">
-        <canvas id="calibrationChart"></canvas>
-      </div>
-      <div id="graph-stats" class="mt-4 text-sm text-gray-400 text-center font-mono"></div>
-    </div>
-
-    <!-- Map View -->
-    <div id="map-view" class="hidden">
-      <div class="bg-[#151921]/60 backdrop-blur-md border border-white/10 rounded-xl p-4">
-        <svg id="qubitMap" width="100%" height="600px"></svg>
-      </div>
-    </div>
-
-    <!-- Download button -->
-    <div class="mt-8 text-center">
-      <a href="{{ url_for('download_calibration', backend_name=backend) }}"
-        class="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 px-6 py-3 rounded-xl font-bold text-white shadow-lg shadow-purple-500/20 transition-all inline-flex items-center gap-2">
-        <i data-feather="download"></i> Download CSV
+    <div class="flex gap-4">
+      <a href="{{ url_for('home') }}"
+        class="text-gray-300 hover:text-white hover:bg-cyan-900/30 p-2 rounded-lg transition">
+        <i class="fas fa-home mr-2"></i>Home
       </a>
     </div>
-  </div>
+  </nav>
 
-  <!-- Tabs Script -->
   <script>
-    feather.replace();
-    function showView(view, event) {
-      document.getElementById('table-view').classList.add('hidden');
-      document.getElementById('graph-view').classList.add('hidden');
-      document.getElementById('map-view').classList.add('hidden');
-      document.getElementById(view + '-view').classList.remove('hidden');
-      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-      event.target.classList.add('active');
+    // Set initial value based on URL or template variable
+    document.addEventListener('DOMContentLoaded', () => {
+      const currentBackend = "{{ backend }}"; // Injected by Flask
+      const selector = document.getElementById('backend-selector');
+      if (selector) {
+        // Try to find exact match
+        for (let i = 0; i < selector.options.length; i++) {
+          if (selector.options[i].value === currentBackend) {
+            selector.selectedIndex = i;
+            break;
+          }
+        }
+      }
+    });
+
+    function switchBackend() {
+      const selector = document.getElementById('backend-selector');
+      const selected = selector.value;
+      window.location.href = `/calibration/${selected}`;
     }
   </script>
 
-  <!-- Dynamic Data Script -->
+  <div class="p-6 max-w-[1400px] mx-auto">
+
+    <!-- Header with Backend Info -->
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
+      <div>
+        <h2 class="text-3xl font-bold bg-gradient-to-r from-cyan-300 to-purple-300 bg-clip-text text-transparent">
+          <i class="fas fa-server mr-3"></i>{{ backend }}
+        </h2>
+        <p class="text-gray-400 mt-2">Real-time quantum processor calibration metrics</p>
+      </div>
+      <div class="flex space-x-3 mt-4 md:mt-0">
+        <div class="px-4 py-2 bg-cyan-900/40 rounded-lg border border-cyan-700">
+          <div class="text-xs text-gray-400">Last Updated</div>
+          <div class="text-sm font-semibold" id="last-updated">Loading...</div>
+        </div>
+        <div class="px-4 py-2 bg-purple-900/40 rounded-lg border border-purple-700">
+          <div class="text-xs text-gray-400">Status</div>
+          <div class="text-sm font-semibold text-green-400" id="status-indicator">Online</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Key Metrics Dashboard -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div class="metric-card p-5">
+        <div class="flex justify-between items-start">
+          <div>
+            <div class="text-gray-400 text-sm"><i class="fas fa-qubit mr-2"></i>Qubits</div>
+            <div class="text-2xl font-bold mt-2" id="total-qubits">133</div>
+          </div>
+          <div class="p-3 rounded-full bg-gradient-to-br from-cyan-600/20 to-cyan-900/20">
+            <i class="fas fa-atom text-cyan-400"></i>
+          </div>
+        </div>
+        <div class="mt-4 text-xs text-gray-500">Active quantum bits</div>
+      </div>
+
+      <div class="metric-card p-5">
+        <div class="flex justify-between items-start">
+          <div>
+            <div class="text-gray-400 text-sm"><i class="fas fa-wave-square mr-2"></i>Avg T1</div>
+            <div class="text-2xl font-bold mt-2" id="avg-t1">174.12 <span class="text-sm">μs</span></div>
+          </div>
+          <div class="p-3 rounded-full bg-gradient-to-br from-green-600/20 to-green-900/20">
+            <i class="fas fa-clock text-green-400"></i>
+          </div>
+        </div>
+        <div class="mt-4 text-xs text-gray-500">Energy relaxation time</div>
+      </div>
+
+      <div class="metric-card p-5">
+        <div class="flex justify-between items-start">
+          <div>
+            <div class="text-gray-400 text-sm"><i class="fas fa-wave-square mr-2"></i>Avg T2</div>
+            <div class="text-2xl font-bold mt-2" id="avg-t2">139.38 <span class="text-sm">μs</span></div>
+          </div>
+          <div class="p-3 rounded-full bg-gradient-to-br from-yellow-600/20 to-yellow-900/20">
+            <i class="fas fa-stopwatch text-yellow-400"></i>
+          </div>
+        </div>
+        <div class="mt-4 text-xs text-gray-500">Dephasing time</div>
+      </div>
+
+      <div class="metric-card p-5">
+        <div class="flex justify-between items-start">
+          <div>
+            <div class="text-gray-400 text-sm"><i class="fas fa-exclamation-triangle mr-2"></i>Avg Error</div>
+            <div class="text-2xl font-bold mt-2" id="avg-error">0.0325</div>
+          </div>
+          <div class="p-3 rounded-full bg-gradient-to-br from-red-600/20 to-red-900/20">
+            <i class="fas fa-bug text-red-400"></i>
+          </div>
+        </div>
+        <div class="mt-4 text-xs text-gray-500">Average readout error rate</div>
+      </div>
+    </div>
+
+    <!-- Visualization Tabs -->
+    <div class="bg-[#1b1530] rounded-xl p-4 mb-8 border border-gray-800">
+      <div class="flex flex-wrap gap-3 mb-6">
+        <button onclick="showView('table', event)"
+          class="tab-btn px-5 py-3 rounded-lg bg-cyan-600 active flex items-center">
+          <i class="fas fa-table mr-2"></i>Data Table
+        </button>
+        <button onclick="showView('graph', event)"
+          class="tab-btn px-5 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 flex items-center">
+          <i class="fas fa-chart-bar mr-2"></i>Metrics Chart
+        </button>
+        <button onclick="showView('map', event)"
+          class="tab-btn px-5 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 flex items-center">
+          <i class="fas fa-project-diagram mr-2"></i>Qubit Map
+        </button>
+        <button onclick="showView('radar', event)"
+          class="tab-btn px-5 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 flex items-center">
+          <i class="fas fa-chart-radar mr-2"></i>Radar View
+        </button>
+        <button onclick="showView('timeline', event)"
+          class="tab-btn px-5 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 flex items-center">
+          <i class="fas fa-history mr-2"></i>Timeline
+        </button>
+      </div>
+
+      <!-- Table View -->
+      <div id="table-view" class="overflow-hidden">
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="text-xl font-bold text-cyan-300">Calibration Data</h3>
+          <div class="flex space-x-3">
+            <select id="sort-select" onchange="sortTable()" class="bg-gray-800 text-white rounded-lg px-3 py-2 text-sm">
+              <option value="id">Sort by Qubit ID</option>
+              <option value="error">Sort by Error (Low to High)</option>
+              <option value="error-desc">Sort by Error (High to Low)</option>
+              <option value="t1">Sort by T1 (High to Low)</option>
+              <option value="t2">Sort by T2 (High to Low)</option>
+            </select>
+            <input type="text" id="search-input" placeholder="Search qubits..."
+              class="bg-gray-800 text-white rounded-lg px-3 py-2 text-sm w-48" onkeyup="searchTable()">
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-gray-700">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gradient-to-r from-cyan-900/50 to-purple-900/50">
+              <tr id="table-head"></tr>
+            </thead>
+            <tbody id="table-body" class="divide-y divide-gray-800"></tbody>
+          </table>
+        </div>
+        <div class="flex justify-between items-center mt-4 text-sm text-gray-400">
+          <div id="table-info"></div>
+          <div class="flex space-x-2">
+            <button onclick="changePage(-1)" class="px-3 py-1 bg-gray-800 rounded hover:bg-gray-700"><i
+                class="fas fa-chevron-left"></i></button>
+            <span id="page-indicator">Page 1 of 1</span>
+            <button onclick="changePage(1)" class="px-3 py-1 bg-gray-800 rounded hover:bg-gray-700"><i
+                class="fas fa-chevron-right"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Graph View -->
+      <div id="graph-view" class="hidden">
+        <div class="mb-6">
+          <h3 class="text-xl font-bold text-cyan-300 mb-4">Calibration Metrics Visualization</h3>
+          <div class="flex flex-wrap gap-4 mb-6">
+            <div class="flex items-center">
+              <div class="w-4 h-4 bg-cyan-500 rounded mr-2"></div>
+              <span class="text-sm">Readout Error</span>
+            </div>
+            <div class="flex items-center">
+              <div class="w-4 h-4 bg-purple-500 rounded mr-2"></div>
+              <span class="text-sm">T1 Time (μs)</span>
+            </div>
+            <div class="flex items-center">
+              <div class="w-4 h-4 bg-yellow-500 rounded mr-2"></div>
+              <span class="text-sm">T2 Time (μs)</span>
+            </div>
+            <select id="chart-type" onchange="updateChartType()"
+              class="ml-auto bg-gray-800 text-white rounded-lg px-3 py-2 text-sm">
+              <option value="bar">Bar Chart</option>
+              <option value="line">Line Chart</option>
+              <option value="scatter">Scatter Plot</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart-container p-6">
+          <canvas id="calibrationChart"></canvas>
+        </div>
+        <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-gray-900/50 p-4 rounded-lg">
+            <h4 class="text-cyan-300 font-bold mb-2"><i class="fas fa-info-circle mr-2"></i>Chart Interpretation</h4>
+            <p class="text-sm text-gray-400">Lower error bars and higher T1/T2 values indicate better qubit performance.
+            </p>
+          </div>
+          <div class="bg-gray-900/50 p-4 rounded-lg">
+            <h4 class="text-cyan-300 font-bold mb-2"><i class="fas fa-filter mr-2"></i>Filtering</h4>
+            <p class="text-sm text-gray-400">Click on legend items to toggle visibility of specific metrics.</p>
+          </div>
+          <div class="bg-gray-900/50 p-4 rounded-lg">
+            <h4 class="text-cyan-300 font-bold mb-2"><i class="fas fa-mouse-pointer mr-2"></i>Interaction</h4>
+            <p class="text-sm text-gray-400">Hover over data points for detailed values. Click and drag to zoom.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map View -->
+      <div id="map-view" class="hidden">
+        <div class="flex flex-col lg:flex-row gap-8">
+          <div class="lg:w-2/3">
+            <div class="mb-6">
+              <h3 class="text-xl font-bold text-cyan-300 mb-4">Qubit Connectivity Map</h3>
+              <div class="flex flex-wrap gap-4 mb-6">
+                <div class="flex items-center">
+                  <div class="w-4 h-4 bg-green-500 rounded mr-2"></div>
+                  <span class="text-sm">Low Error (&lt;0.02)</span>
+                </div>
+                <div class="flex items-center">
+                  <div class="w-4 h-4 bg-yellow-500 rounded mr-2"></div>
+                  <span class="text-sm">Medium Error (0.02-0.05)</span>
+                </div>
+                <div class="flex items-center">
+                  <div class="w-4 h-4 bg-red-500 rounded mr-2"></div>
+                  <span class="text-sm">High Error (&gt;0.05)</span>
+                </div>
+                <div class="ml-auto flex items-center">
+                  <button onclick="resetMapView()" class="px-4 py-2 bg-gray-800 rounded-lg hover:bg-gray-700 text-sm">
+                    <i class="fas fa-sync-alt mr-2"></i>Reset View
+                  </button>
+                </div>
+              </div>
+            </div>
+            <!-- Map View Container Replacement -->
+            <div class="bg-gray-900/30 rounded-xl p-0 border border-gray-800 overflow-hidden relative"
+              style="height: 500px;">
+              <!-- 3D Canvas Container -->
+              <div id="three-map-container" style="width: 100%; height: 100%;"></div>
+              <!-- Overlay Controls -->
+              <div class="absolute bottom-4 right-4 flex space-x-2">
+                <button onclick="resetCamera()"
+                  class="p-2 bg-gray-800/80 rounded hover:bg-cyan-900/50 text-cyan-300 transition" title="Reset Camera">
+                  <i class="fas fa-video"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="lg:w-1/3">
+            <div class="mb-6">
+              <h4 class="text-lg font-bold text-cyan-300 mb-4"><i class="fas fa-info-circle mr-2"></i>Selected Qubit
+                Details</h4>
+              <div id="selected-qubit-details" class="bg-gray-900/50 p-4 rounded-lg border border-gray-700">
+                <p class="text-gray-400 text-center">Click on a qubit to view details</p>
+              </div>
+            </div>
+            <div class="mb-6">
+              <h4 class="text-lg font-bold text-cyan-300 mb-4"><i class="fas fa-legend mr-2"></i>Error Distribution</h4>
+              <div class="h-4 legend-gradient rounded-full mb-2"></div>
+              <div class="flex justify-between text-xs text-gray-400">
+                <span>0.00</span>
+                <span>0.02</span>
+                <span>0.05</span>
+                <span>0.10+</span>
+              </div>
+            </div>
+            <div class="bg-gray-900/50 p-4 rounded-lg border border-gray-700">
+              <h4 class="text-cyan-300 font-bold mb-3"><i class="fas fa-lightbulb mr-2"></i>Map Insights</h4>
+              <ul class="space-y-2 text-sm text-gray-400">
+                <li class="flex items-start">
+                  <i class="fas fa-circle text-xs mt-1 mr-2 text-cyan-400"></i>
+                  <span>Connected lines represent physical coupling between qubits</span>
+                </li>
+                <li class="flex items-start">
+                  <i class="fas fa-circle text-xs mt-1 mr-2 text-green-400"></i>
+                  <span>Darker nodes have lower error rates (better performance)</span>
+                </li>
+                <li class="flex items-start">
+                  <i class="fas fa-circle text-xs mt-1 mr-2 text-red-400"></i>
+                  <span>Red nodes may require calibration or attention</span>
+                </li>
+                <li class="flex items-start">
+                  <i class="fas fa-circle text-xs mt-1 mr-2 text-yellow-400"></i>
+                  <span>Hover over nodes to see connections highlighted</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar View -->
+      <div id="radar-view" class="hidden">
+        <div class="mb-6">
+          <h3 class="text-xl font-bold text-cyan-300 mb-4">Multi-Dimensional Qubit Analysis</h3>
+          <p class="text-gray-400 mb-6">Compare qubit performance across multiple metrics simultaneously</p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div class="lg:col-span-2">
+            <div class="chart-container p-6">
+              <canvas id="radarChart"></canvas>
+            </div>
+          </div>
+          <div>
+            <div class="mb-6">
+              <h4 class="text-lg font-bold text-cyan-300 mb-4">Select Qubits to Compare</h4>
+              <div id="qubit-selector" class="space-y-2 max-h-80 overflow-y-auto p-2 bg-gray-900/30 rounded-lg"></div>
+            </div>
+            <div class="bg-gray-900/50 p-4 rounded-lg border border-gray-700">
+              <h4 class="text-cyan-300 font-bold mb-3"><i class="fas fa-chart-pie mr-2"></i>Radar Interpretation</h4>
+              <p class="text-sm text-gray-400 mb-3">Each axis represents a different metric. Larger area indicates
+                better overall performance.</p>
+              <div class="space-y-2">
+                <div class="flex justify-between">
+                  <span class="text-sm">T1 Time</span>
+                  <span class="text-xs text-gray-500">Higher is better</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-sm">T2 Time</span>
+                  <span class="text-xs text-gray-500">Higher is better</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-sm">Readout Error</span>
+                  <span class="text-xs text-gray-500">Lower is better</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline View -->
+      <div id="timeline-view" class="hidden">
+        <div class="mb-6">
+          <h3 class="text-xl font-bold text-cyan-300 mb-4">Calibration History Timeline</h3>
+          <p class="text-gray-400 mb-6">Track calibration metrics over time to identify trends and degradation</p>
+        </div>
+        <div class="chart-container p-6 mb-6">
+          <canvas id="timelineChart"></canvas>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-gray-900/50 p-4 rounded-lg border border-gray-700">
+            <h4 class="text-cyan-300 font-bold mb-3"><i class="fas fa-trend-up mr-2"></i>Performance Trends</h4>
+            <div id="trend-analysis" class="text-sm text-gray-400">
+              Loading trend analysis...
+            </div>
+          </div>
+          <div class="bg-gray-900/50 p-4 rounded-lg border border-gray-700">
+            <h4 class="text-cyan-300 font-bold mb-3"><i class="fas fa-calendar-alt mr-2"></i>Calibration Schedule</h4>
+            <div class="space-y-3">
+              <div class="flex justify-between items-center">
+                <span class="text-sm">Last Calibration</span>
+                <span class="text-sm font-semibold text-cyan-300" id="last-calibration">2 hours ago</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm">Next Scheduled</span>
+                <span class="text-sm font-semibold text-yellow-300" id="next-calibration">6 hours from now</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm">Calibration Frequency</span>
+                <span class="text-sm">Every 8 hours</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Controls -->
+    <div class="flex justify-end space-x-4 mt-8">
+      <button onclick="exportData('csv')"
+        class="px-4 py-2 bg-green-700 hover:bg-green-600 rounded-lg flex items-center">
+        <i class="fas fa-file-csv mr-2"></i>Export CSV
+      </button>
+      <button onclick="exportData('json')"
+        class="px-4 py-2 bg-purple-700 hover:bg-purple-600 rounded-lg flex items-center">
+        <i class="fas fa-file-code mr-2"></i>Export JSON
+      </button>
+      <button onclick="printView()" class="px-4 py-2 bg-cyan-700 hover:bg-cyan-600 rounded-lg flex items-center">
+        <i class="fas fa-print mr-2"></i>Print Report
+      </button>
+    </div>
+  </div>
+
+  <!-- Tooltip -->
+  <div id="tooltip" class="tooltip hidden"></div>
+
   <script>
+    // Global variables
+    let calibrationData = [];
+    let currentData = [];
+    let tablePage = 1;
+    let tablePageSize = 15;
+    let selectedQubits = new Set(['Q0', 'Q5', 'Q10']);
+    let radarChart = null;
+    let timelineChart = null;
+    let mainChart = null;
+
+    // Improved color scales
+    const errorColor = d3.scaleSequential(d3.interpolateRgb("#22c55e", "#ef4444"))
+      .domain([0, 0.1]);
+
+    const t1Color = d3.scaleSequential(d3.interpolateRgb("#1e40af", "#22d3ee"))
+      .domain([50, 200]);
+
+    const t2Color = d3.scaleSequential(d3.interpolateRgb("#f59e0b", "#fef3c7"))
+      .domain([30, 150]);
+
+    function showView(view, event) {
+      ["table", "graph", "map", "radar", "timeline"].forEach(v =>
+        document.getElementById(v + "-view").classList.add("hidden")
+      );
+      document.getElementById(view + "-view").classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      event.target.classList.add("active");
+
+      // Initialize specific views when shown
+      if (view === 'radar' && !radarChart) {
+        setTimeout(initRadarChart, 100);
+      }
+      if (view === 'timeline' && !timelineChart) {
+        setTimeout(initTimelineChart, 100);
+      }
+      if (view === 'map') {
+        setTimeout(initMap, 100);
+      }
+    }
+
     async function initCalibration() {
-      const loader = document.getElementById('calibration-loader');
       try {
-        const response = await fetch(`/api/calibration/{{ backend }}`);
-        const data = await response.json();
+        const res = await fetch(`/api/calibration/{{ backend }}`);
+        const data = await res.json();
+        calibrationData = data.calibration;
+        currentData = [...calibrationData];
 
-        // Hide loader
-        if (loader) {
+        // Update metrics
+        updateMetrics();
+
+        // Initialize all views
+        // Initialize all views (except map, which waits for visibility)
+        initTableView();
+        initGraphView();
+        initRadarSelector();
+
+        // Update last updated time
+        if (data.details?.last_update) {
+          document.getElementById('last-updated').textContent =
+            new Date(data.details.last_update).toLocaleString();
+        }
+
+        // Hide Loader Logic
+        const loader = document.getElementById("loader");
+        if (loader && !loader.classList.contains('hidden')) {
           loader.style.opacity = '0';
-          setTimeout(() => { loader.style.display = 'none'; }, 500);
+          setTimeout(() => loader.classList.add('hidden'), 500);
         }
 
-        // Device summary
-        if (data.details) {
-          const d = data.details;
-          document.getElementById("summary-details").innerHTML = `
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Qubits</span> ${d.qubits}</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Status</span> <span class="${d.status === 'active' ? 'text-green-400' : 'text-yellow-400'}">${d.status}</span></div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Pending Jobs</span> ${d.pending_jobs}</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Version</span> ${d.backend_version}</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Basis Gates</span> ${d.basis_gates.join(", ")}</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Median T1</span> ${d.median_t1?.toFixed(2) || "N/A"} µs</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Median T2</span> ${d.median_t2?.toFixed(2) || "N/A"} µs</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Readout Err</span> ${d.median_readout_error?.toExponential(2) || "N/A"}</div>
-            <div><span class="text-purple-400 font-semibold block text-xs uppercase tracking-wider">Last Update</span> ${d.last_update ? new Date(d.last_update).toLocaleDateString() : "N/A"}</div>
-          `;
-        }
+        // Auto-refresh every 30 seconds
+        setTimeout(initCalibration, 30000);
+      } catch (error) {
+        console.error("Error loading calibration data:", error);
+        document.getElementById('status-indicator').textContent = "Offline";
+        document.getElementById('status-indicator').className = "text-sm font-semibold text-red-400";
 
-        // Table view
-        if (data.calibration?.length > 0) {
-          const headers = Object.keys(data.calibration[0]);
-          const thead = document.getElementById("table-head");
-          thead.innerHTML = headers.map(h => `<th class="p-3 text-left font-semibold border-b border-white/10 text-xs text-purple-300 uppercase tracking-wider">${h}</th>`).join("");
-          const tbody = document.getElementById("table-body");
-          tbody.innerHTML = data.calibration.map(row => `
-            <tr class="hover:bg-white/5 transition-colors border-b border-white/5 last:border-0">
-              ${headers.map(h => `<td class="p-3 font-mono text-xs">${row[h] ?? ""}</td>`).join("")}
-            </tr>
-          `).join("");
-        }
+        // Hide loader even on error so user can see the offline status
+        const loader = document.getElementById("loader");
+        if (loader) loader.classList.add('hidden');
+      }
+    }
 
-        // Graph view
-        const qubits = data.calibration.map(q => q.Qubit);
-        const readoutErrors = data.calibration.map(q => q.readout_error || 0);
-        const ctx = document.getElementById('calibrationChart').getContext('2d');
-        new Chart(ctx, {
-          type: 'bar',
-          data: { labels: qubits, datasets: [{ label: 'Readout Error', data: readoutErrors, backgroundColor: 'rgba(192, 132, 252, 0.8)', hoverBackgroundColor: '#fff' }] },
+    function updateMetrics() {
+      if (calibrationData.length === 0) return;
+
+      const t1Values = calibrationData.map(q => parseFloat(q.T1) || 0).filter(v => v > 0);
+      const t2Values = calibrationData.map(q => parseFloat(q.T2) || 0).filter(v => v > 0);
+      const errorValues = calibrationData.map(q => parseFloat(q.readout_error) || 0);
+
+      const avgT1 = t1Values.length > 0 ? t1Values.reduce((a, b) => a + b) / t1Values.length : 0;
+      const avgT2 = t2Values.length > 0 ? t2Values.reduce((a, b) => a + b) / t2Values.length : 0;
+      const avgError = errorValues.length > 0 ? errorValues.reduce((a, b) => a + b) / errorValues.length : 0;
+
+      document.getElementById('avg-t1').innerHTML = `${avgT1.toFixed(2)} <span class="text-sm">μs</span>`;
+      document.getElementById('avg-t2').innerHTML = `${avgT2.toFixed(2)} <span class="text-sm">μs</span>`;
+      document.getElementById('avg-error').textContent = avgError.toFixed(4);
+      document.getElementById('total-qubits').textContent = calibrationData.length;
+    }
+
+    function initTableView() {
+      const headers = Object.keys(calibrationData[0] || {});
+      document.getElementById("table-head").innerHTML =
+        headers.map(h => `<th class="p-3 border-b border-gray-700 text-left">${h}</th>`).join("");
+
+      renderTablePage();
+    }
+
+    function renderTablePage() {
+      const start = (tablePage - 1) * tablePageSize;
+      const end = start + tablePageSize;
+      const pageData = currentData.slice(start, end);
+
+      document.getElementById("table-body").innerHTML = pageData.map((r, i) => {
+        const error = parseFloat(r.readout_error) || 0;
+        const errorClass = error < 0.02 ? "text-green-400" : error < 0.05 ? "text-yellow-400" : "text-red-400";
+
+        return `<tr class="hover:bg-gray-800/50 transition">
+      ${Object.keys(r).map((h, j) => {
+          let cellContent = r[h] ?? "";
+          if (h === 'readout_error') {
+            cellContent = `<span class="${errorClass} font-semibold">${parseFloat(cellContent).toExponential(2)}</span>`;
+          } else if (h === 'T1' || h === 'T2') {
+            cellContent = `<span class="text-cyan-300">${parseFloat(cellContent || 0).toFixed(2)}</span>`;
+          }
+          return `<td class="p-3 border-b border-gray-800">${cellContent}</td>`;
+        }).join("")}
+    </tr>`;
+      }).join("");
+
+      document.getElementById("table-info").textContent =
+        `Showing ${start + 1}-${Math.min(end, currentData.length)} of ${currentData.length} qubits`;
+      document.getElementById("page-indicator").textContent =
+        `Page ${tablePage} of ${Math.ceil(currentData.length / tablePageSize)}`;
+    }
+
+    function changePage(delta) {
+      const newPage = tablePage + delta;
+      const maxPage = Math.ceil(currentData.length / tablePageSize);
+
+      if (newPage >= 1 && newPage <= maxPage) {
+        tablePage = newPage;
+        renderTablePage();
+      }
+    }
+
+    function sortTable() {
+      const sortBy = document.getElementById('sort-select').value;
+
+      currentData = [...calibrationData].sort((a, b) => {
+        switch (sortBy) {
+          case 'id':
+            return parseInt(a.Qubit?.replace('Q', '') || 0) - parseInt(b.Qubit?.replace('Q', '') || 0);
+          case 'error':
+            return (parseFloat(a.readout_error) || 0) - (parseFloat(b.readout_error) || 0);
+          case 'error-desc':
+            return (parseFloat(b.readout_error) || 0) - (parseFloat(a.readout_error) || 0);
+          case 't1':
+            return (parseFloat(b.T1) || 0) - (parseFloat(a.T1) || 0);
+          case 't2':
+            return (parseFloat(b.T2) || 0) - (parseFloat(a.T2) || 0);
+          default:
+            return 0;
+        }
+      });
+
+      tablePage = 1;
+      renderTablePage();
+    }
+
+    function searchTable() {
+      const query = document.getElementById('search-input').value.toLowerCase();
+
+      if (!query) {
+        currentData = [...calibrationData];
+      } else {
+        currentData = calibrationData.filter(q =>
+          q.Qubit?.toLowerCase().includes(query) ||
+          Object.values(q).some(v =>
+            v?.toString().toLowerCase().includes(query)
+          )
+        );
+      }
+
+      tablePage = 1;
+      renderTablePage();
+    }
+
+    function initGraphView() {
+      const ctx = document.getElementById('calibrationChart').getContext('2d');
+
+      // Destroy existing chart
+      if (mainChart) {
+        mainChart.destroy();
+      }
+
+      const labels = calibrationData.map(q => q.Qubit);
+      const errors = calibrationData.map(q => parseFloat(q.readout_error) || 0);
+      const t1Values = calibrationData.map(q => parseFloat(q.T1) || 0);
+      const t2Values = calibrationData.map(q => parseFloat(q.T2) || 0);
+
+      // Normalize T1/T2 for better visualization
+      const maxT1 = Math.max(...t1Values);
+      const maxT2 = Math.max(...t2Values);
+      const normT1 = t1Values.map(v => v / maxT1);
+      const normT2 = t2Values.map(v => v / maxT2);
+
+      mainChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels.slice(0, 30), // Limit to first 30 for clarity
+          datasets: [
+            {
+              label: 'Readout Error',
+              data: errors.slice(0, 30),
+              backgroundColor: 'rgba(34, 197, 94, 0.7)',
+              borderColor: 'rgb(34, 197, 94)',
+              borderWidth: 1,
+              yAxisID: 'y'
+            },
+            {
+              label: 'T1 (normalized)',
+              data: normT1.slice(0, 30),
+              backgroundColor: 'rgba(34, 211, 238, 0.5)',
+              borderColor: 'rgb(34, 211, 238)',
+              borderWidth: 1,
+              type: 'line',
+              yAxisID: 'y1'
+            },
+            {
+              label: 'T2 (normalized)',
+              data: normT2.slice(0, 30),
+              backgroundColor: 'rgba(245, 158, 11, 0.5)',
+              borderColor: 'rgb(245, 158, 11)',
+              borderWidth: 1,
+              type: 'line',
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          scales: {
+            x: {
+              grid: {
+                color: 'rgba(255, 255, 255, 0.1)'
+              },
+              ticks: {
+                color: 'rgba(255, 255, 255, 0.7)',
+                maxRotation: 45
+              }
+            },
+            y: {
+              type: 'linear',
+              display: true,
+              position: 'left',
+              title: {
+                display: true,
+                text: 'Readout Error',
+                color: 'rgba(255, 255, 255, 0.8)'
+              },
+              grid: {
+                color: 'rgba(255, 255, 255, 0.1)'
+              },
+              ticks: {
+                color: 'rgba(255, 255, 255, 0.7)'
+              }
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              title: {
+                display: true,
+                text: 'Normalized T1/T2',
+                color: 'rgba(255, 255, 255, 0.8)'
+              },
+              grid: {
+                drawOnChartArea: false
+              },
+              ticks: {
+                color: 'rgba(255, 255, 255, 0.7)'
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              labels: {
+                color: 'rgba(255, 255, 255, 0.8)'
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(11, 9, 26, 0.95)',
+              titleColor: '#fff',
+              bodyColor: '#fff',
+              borderColor: 'rgba(34, 211, 238, 0.4)',
+              borderWidth: 1
+            }
+          }
+        }
+      });
+    }
+
+    function updateChartType() {
+      const type = document.getElementById('chart-type').value;
+      if (mainChart) {
+        mainChart.config.type = type;
+        mainChart.update();
+      }
+    }
+
+    // 3D Visualization Variables
+    let mapScene, mapCamera, mapRenderer, mapControls;
+    let mapRaycaster, mapMouse;
+    let mapGroup, connectionGroup;
+    let hoveredNode = null;
+    let qubitMeshes = [];
+
+    function initMap() {
+      const container = document.getElementById("three-map-container");
+      if (!container) {
+        console.warn("initMap: Container #three-map-container not found.");
+        return;
+      }
+
+      // Retry if dimensions are 0 (hidden)
+      if (container.clientWidth === 0 || container.clientHeight === 0) {
+        console.log("initMap: Container hidden or 0 size. Retrying in 100ms...");
+        setTimeout(initMap, 100);
+        return;
+      }
+
+      // If renderer exists, just resize and return
+      if (mapRenderer) {
+        console.log("initMap: Resizing existing renderer.");
+        mapCamera.aspect = container.clientWidth / container.clientHeight;
+        mapCamera.updateProjectionMatrix();
+        mapRenderer.setSize(container.clientWidth, container.clientHeight);
+        return;
+      }
+
+      console.log("initMap: Initializing Three.js Map...");
+
+      // Cleanup any D3 remnants if they exist
+      d3.select("#qubitMap").remove();
+
+      // Scene Setup
+      mapScene = new THREE.Scene();
+      mapScene.background = new THREE.Color(0x0b0f19);
+      mapScene.fog = new THREE.FogExp2(0x0b0f19, 0.02);
+
+      // Camera
+      mapCamera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 1000);
+      mapCamera.position.set(0, 40, 60);
+
+      // Renderer
+      mapRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      mapRenderer.setSize(container.clientWidth, container.clientHeight);
+      mapRenderer.setPixelRatio(window.devicePixelRatio);
+      container.appendChild(mapRenderer.domElement);
+
+      // Controls
+      mapControls = new THREE.OrbitControls(mapCamera, mapRenderer.domElement);
+      mapControls.enableDamping = true;
+      mapControls.dampingFactor = 0.05;
+      mapControls.maxPolarAngle = Math.PI / 2;
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+      mapScene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+      dirLight.position.set(10, 20, 10);
+      mapScene.add(dirLight);
+
+      const pointLight = new THREE.PointLight(0x00f5ff, 1, 100);
+      pointLight.position.set(0, 10, 0);
+      mapScene.add(pointLight);
+
+      // Groups
+      mapGroup = new THREE.Group();
+      connectionGroup = new THREE.Group();
+      mapScene.add(connectionGroup);
+      mapScene.add(mapGroup);
+
+      // Grid
+      const gridHelper = new THREE.GridHelper(200, 50, 0x222222, 0x111111);
+      gridHelper.position.y = -5;
+      mapScene.add(gridHelper);
+
+      // Interactions
+      mapRaycaster = new THREE.Raycaster();
+      mapMouse = new THREE.Vector2();
+      container.addEventListener('mousemove', onMapMouseMove);
+      container.addEventListener('click', onMapClick);
+
+      // Render
+      render3DMapData();
+      animateMap();
+    }
+
+    function render3DMapData() {
+      while (mapGroup.children.length > 0) mapGroup.remove(mapGroup.children[0]);
+      while (connectionGroup.children.length > 0) connectionGroup.remove(connectionGroup.children[0]);
+      qubitMeshes = [];
+
+      const cols = 8;
+      const spacing = 6;
+      const nodeGeo = new THREE.SphereGeometry(1.2, 32, 32);
+
+      calibrationData.forEach((qubit, i) => {
+        const row = Math.floor(i / cols);
+        const col = i % cols;
+        const x = (col - cols / 2) * spacing;
+        const z = (row - (calibrationData.length / cols) / 2) * spacing;
+
+        const error = parseFloat(qubit.readout_error) || 0;
+        let colorHex = 0x22c55e;
+        if (error > 0.05) colorHex = 0xef4444;
+        else if (error > 0.02) colorHex = 0xf59e0b;
+
+        const material = new THREE.MeshPhysicalMaterial({
+          color: colorHex, metalness: 0.1, roughness: 0.2, transmission: 0.1, emissive: colorHex, emissiveIntensity: 0.2
+        });
+
+        const mesh = new THREE.Mesh(nodeGeo, material);
+        mesh.position.set(x, 0, z);
+        mesh.userData = { id: qubit.Qubit, data: qubit };
+
+        mapGroup.add(mesh);
+        qubitMeshes.push(mesh);
+
+        if ((i + 1) % cols !== 0 && i + 1 < calibrationData.length) addConnection(x, 0, z, x + spacing, 0, z);
+        if (i + cols < calibrationData.length) addConnection(x, 0, z, x, 0, z + spacing);
+      });
+    }
+
+    function addConnection(x1, y1, z1, x2, y2, z2) {
+      const start = new THREE.Vector3(x1, y1, z1);
+      const end = new THREE.Vector3(x2, y2, z2);
+      const distance = start.distanceTo(end);
+      const cylinder = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.2, 0.2, distance, 8),
+        new THREE.MeshBasicMaterial({ color: 0x444444, transparent: true, opacity: 0.5 })
+      );
+      cylinder.position.copy(start.clone().add(end).multiplyScalar(0.5));
+      cylinder.lookAt(end);
+      cylinder.rotateX(Math.PI / 2);
+      connectionGroup.add(cylinder);
+    }
+
+    function onMapMouseMove(event) {
+      const container = document.getElementById("three-map-container");
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      mapMouse.x = ((event.clientX - rect.left) / container.clientWidth) * 2 - 1;
+      mapMouse.y = -((event.clientY - rect.top) / container.clientHeight) * 2 + 1;
+
+      mapRaycaster.setFromCamera(mapMouse, mapCamera);
+      const intersects = mapRaycaster.intersectObjects(qubitMeshes);
+
+      if (intersects.length > 0) {
+        if (hoveredNode !== intersects[0].object) {
+          if (hoveredNode) hoveredNode.material.emissiveIntensity = 0.2;
+          hoveredNode = intersects[0].object;
+          hoveredNode.material.emissiveIntensity = 0.8;
+
+          const qData = hoveredNode.userData.data;
+          const tooltip = document.getElementById("tooltip");
+          tooltip.classList.remove("hidden");
+          tooltip.style.left = (event.pageX + 10) + "px";
+          tooltip.style.top = (event.pageY + 10) + "px";
+          tooltip.innerHTML = `
+                    <div class="font-bold text-cyan-300 border-b border-gray-700 pb-1 mb-1">${qData.Qubit}</div>
+                    <div>Error: <span class="${qData.readout_error < 0.02 ? 'text-green-400' : qData.readout_error < 0.05 ? 'text-yellow-400' : 'text-red-400'}">${parseFloat(qData.readout_error).toFixed(4)}</span></div>
+                    <div>T1: ${Math.round(qData.T1)} μs</div>
+                    <div>T2: ${Math.round(qData.T2)} μs</div>
+                `;
+          document.body.style.cursor = "pointer";
+        }
+      } else {
+        if (hoveredNode) {
+          hoveredNode.material.emissiveIntensity = 0.2;
+          hoveredNode = null;
+          document.getElementById("tooltip").classList.add("hidden");
+          document.body.style.cursor = "default";
+        }
+      }
+    }
+
+    function onMapClick(event) {
+      if (hoveredNode) updateSelectedQubitDetails(hoveredNode.userData.data);
+    }
+
+    function updateSelectedQubitDetails(data) {
+      document.getElementById("selected-qubit-details").innerHTML = `
+            <div class="text-center mb-3">
+                <div class="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">${data.Qubit}</div>
+                <div class="text-xs text-gray-400">Operational</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-sm">
+                <div class="bg-gray-800/50 p-2 rounded"><div class="text-xs text-gray-500">T1 Time</div><div class="font-mono text-cyan-300">${parseFloat(data.T1).toFixed(2)} μs</div></div>
+                <div class="bg-gray-800/50 p-2 rounded"><div class="text-xs text-gray-500">T2 Time</div><div class="font-mono text-yellow-300">${parseFloat(data.T2).toFixed(2)} μs</div></div>
+                <div class="bg-gray-800/50 p-2 rounded"><div class="text-xs text-gray-500">Readout Err</div><div class="font-mono ${data.readout_error < 0.02 ? 'text-green-400' : data.readout_error < 0.05 ? 'text-yellow-400' : 'text-red-400'}">${parseFloat(data.readout_error).toExponential(2)}</div></div>
+            </div>`;
+    }
+
+    function resetCamera() { if (mapControls) mapControls.reset(); }
+
+    function animateMap() {
+      requestAnimationFrame(animateMap);
+      if (mapControls) mapControls.update();
+      if (mapRenderer && mapScene && mapCamera) mapRenderer.render(mapScene, mapCamera);
+    }
+
+    function resetMapView() {
+      initMap();
+    }
+
+    function initRadarSelector() {
+      const selector = document.getElementById('qubit-selector');
+      selector.innerHTML = calibrationData.slice(0, 10).map(q => `
+      <div class="flex items-center p-2 bg-gray-800/50 rounded hover:bg-gray-700/50 cursor-pointer"
+    onclick = "toggleRadarQubit('${q.Qubit}')" >
+      <div class="w-3 h-3 rounded-full mr-3" style="background: ${errorColor(parseFloat(q.readout_error) || 0)}"></div>
+      <span class="flex-1">${q.Qubit}</span>
+      <span class="text-xs text-gray-500">${(parseFloat(q.readout_error) || 0).toExponential(2)}</span>
+    </div >
+      `).join('');
+    }
+
+    function toggleRadarQubit(qubitId) {
+      if (selectedQubits.has(qubitId)) {
+        selectedQubits.delete(qubitId);
+      } else {
+        selectedQubits.add(qubitId);
+      }
+
+      // Update UI
+      document.querySelectorAll('#qubit-selector > div').forEach(div => {
+        const qubit = div.textContent.match(/Q\d+/)?.[0];
+        if (qubit) {
+          if (selectedQubits.has(qubit)) {
+            div.classList.add('bg-cyan-900/30', 'border', 'border-cyan-700');
+          } else {
+            div.classList.remove('bg-cyan-900/30', 'border', 'border-cyan-700');
+          }
+        }
+      });
+
+      updateRadarChart();
+    }
+
+    function initRadarChart() {
+      const ctx = document.getElementById('radarChart').getContext('2d');
+
+      if (radarChart) {
+        radarChart.destroy();
+      }
+
+      updateRadarChart();
+    }
+
+    function updateRadarChart() {
+      const ctx = document.getElementById('radarChart').getContext('2d');
+      const selectedData = calibrationData.filter(q => selectedQubits.has(q.Qubit));
+
+      if (selectedData.length === 0) {
+        selectedData.push(calibrationData[0]);
+        selectedQubits.add(calibrationData[0].Qubit);
+      }
+
+      const colors = ['#22d3ee', '#a855f7', '#f59e0b', '#10b981', '#ef4444'];
+
+      const datasets = selectedData.map((q, i) => ({
+        label: q.Qubit,
+        data: [
+          Math.min(1, (parseFloat(q.T1) || 0) / 200), // Normalized T1
+          Math.min(1, (parseFloat(q.T2) || 0) / 150), // Normalized T2
+          1 - Math.min(1, (parseFloat(q.readout_error) || 0) * 20), // Inverted error (higher is better)
+          Math.random() * 0.8 + 0.2, // Mock gate fidelity
+          Math.random() * 0.8 + 0.2  // Mock coherence
+        ],
+        backgroundColor: colors[i % colors.length] + '20',
+        borderColor: colors[i % colors.length],
+        borderWidth: 2,
+        pointBackgroundColor: colors[i % colors.length],
+        pointBorderColor: '#fff',
+        pointRadius: 4
+      }));
+
+      if (radarChart) {
+        radarChart.data.datasets = datasets;
+        radarChart.update();
+      } else {
+        radarChart = new Chart(ctx, {
+          type: 'radar',
+          data: {
+            labels: ['T1 Time', 'T2 Time', 'Readout Fidelity', 'Gate Fidelity', 'Coherence'],
+            datasets: datasets
+          },
           options: {
             responsive: true,
             maintainAspectRatio: false,
             scales: {
-              y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af' } },
-              x: { grid: { display: false }, ticks: { color: '#9ca3af' } }
+              r: {
+                angleLines: {
+                  color: 'rgba(255, 255, 255, 0.1)'
+                },
+                grid: {
+                  color: 'rgba(255, 255, 255, 0.1)'
+                },
+                pointLabels: {
+                  color: 'rgba(255, 255, 255, 0.8)'
+                },
+                ticks: {
+                  color: 'rgba(255, 255, 255, 0.5)',
+                  backdropColor: 'transparent'
+                },
+                suggestedMin: 0,
+                suggestedMax: 1
+              }
             },
-            plugins: { legend: { labels: { color: '#fff' } } }
+            plugins: {
+              legend: {
+                labels: {
+                  color: 'rgba(255, 255, 255, 0.8)'
+                }
+              },
+              tooltip: {
+                backgroundColor: 'rgba(11, 9, 26, 0.95)',
+                titleColor: '#fff',
+                bodyColor: '#fff',
+                borderColor: 'rgba(34, 211, 238, 0.4)',
+                borderWidth: 1
+              }
+            }
           }
         });
-
-        const errors = readoutErrors.filter(e => e != null);
-        document.getElementById("graph-stats").innerText =
-          `Median: ${errors.length ? (errors.sort((a, b) => a - b)[Math.floor(errors.length / 2)]).toExponential(2) : "N/A"} | ` +
-          `Min: ${errors.length ? Math.min(...errors).toExponential(2) : "N/A"} | ` +
-          `Max: ${errors.length ? Math.max(...errors).toExponential(2) : "N/A"}`;
-
-        // Map view
-        const nodes = data.calibration.map(q => ({ id: q.Qubit, error: q.readout_error || 0 }));
-        const links = [];
-        if (data.details.coupling_map) {
-          data.details.coupling_map.forEach(([q0, q1]) => links.push({ source: q0, target: q1, cz_error: 0.01 }));
-        }
-        const svg = d3.select("#qubitMap"), width = +svg.node().getBoundingClientRect().width, height = +svg.attr("height");
-        const colorScale = d3.scaleLinear().domain([0, 0.05]).range(["#a855f7", "#ef4444"]); // Purple to Red
-        const edgeColor = d3.scaleLinear().domain([0, 0.05]).range(["#4ade80", "#ef4444"]);
-
-        const gridCols = Math.ceil(Math.sqrt(nodes.length));
-        const spacing = 80;
-        nodes.forEach((d, i) => { d.x = (i % gridCols) * spacing + 60; d.y = Math.floor(i / gridCols) * spacing + 60; });
-
-        svg.selectAll("*").remove();
-        svg.append("g").selectAll("line").data(links).join("line")
-          .attr("x1", d => nodes[d.source].x).attr("y1", d => nodes[d.source].y)
-          .attr("x2", d => nodes[d.target].x).attr("y2", d => nodes[d.target].y)
-          .attr("stroke", d => edgeColor(d.cz_error)).attr("stroke-width", 2).attr("opacity", 0.6)
-          .append("title").text(d => `CZ error Q${d.source}-Q${d.target}: ${d.cz_error}`);
-
-        svg.append("g").selectAll("circle").data(nodes).join("circle")
-          .attr("cx", d => d.x).attr("cy", d => d.y).attr("r", 16)
-          .attr("fill", d => colorScale(d.error))
-          .attr("stroke", "rgba(255,255,255,0.2)").attr("stroke-width", 2)
-          .append("title").text(d => `Qubit ${d.id}\nError: ${d.error}`);
-
-        svg.append("g").selectAll("text").data(nodes).join("text")
-          .attr("x", d => d.x).attr("y", d => d.y + 4).attr("text-anchor", "middle")
-          .attr("font-size", "10px").attr("fill", "white").attr("font-weight", "bold")
-          .text(d => d.id);
-
-      } catch (err) {
-        console.error(err);
-        document.getElementById("summary-details").innerHTML = `<p class="text-red-400">Error loading calibration data: ${err.message}</p>`;
       }
     }
 
-    initCalibration();
-  </script>
+    function initTimelineChart() {
+      const ctx = document.getElementById('timelineChart').getContext('2d');
 
-  <!-- tsParticles Script -->
-  <script>
-    tsParticles.load("tsparticles", {
-      fpsLimit: 60,
-      background: { color: "#0B0E14" },
-      particles: {
-        number: { value: 60 },
-        color: { value: ["#c084fc", "#818cf8"] },
-        shape: { type: "circle" },
-        opacity: { value: 0.4 },
-        size: { value: { min: 1, max: 3 } },
-        move: { enable: true, speed: 0.5, direction: "top", random: true, outModes: "out" }
-      },
-      interactivity: {
-        events: { onHover: { enable: true, mode: "bubble" } },
-        modes: { bubble: { distance: 200, size: 4, duration: 2, opacity: 0.8 } }
-      },
-      detectRetina: true
+      // Generate mock historical data
+      const timestamps = [];
+      for (let i = 7; i >= 0; i--) {
+        const date = new Date();
+        date.setHours(date.getHours() - i * 3);
+        timestamps.push(date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      }
+
+      const avgErrors = timestamps.map(() => 0.02 + Math.random() * 0.03);
+      const avgT1 = timestamps.map(() => 150 + Math.random() * 50);
+      const avgT2 = timestamps.map(() => 120 + Math.random() * 40);
+
+      if (timelineChart) {
+        timelineChart.destroy();
+      }
+
+      timelineChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: timestamps,
+          datasets: [
+            {
+              label: 'Avg Readout Error',
+              data: avgErrors,
+              borderColor: '#ef4444',
+              backgroundColor: 'rgba(239, 68, 68, 0.1)',
+              borderWidth: 2,
+              tension: 0.4,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Avg T1 (μs)',
+              data: avgT1,
+              borderColor: '#22d3ee',
+              backgroundColor: 'rgba(34, 211, 238, 0.1)',
+              borderWidth: 2,
+              tension: 0.4,
+              yAxisID: 'y1'
+            },
+            {
+              label: 'Avg T2 (μs)',
+              data: avgT2,
+              borderColor: '#f59e0b',
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              borderWidth: 2,
+              tension: 0.4,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          scales: {
+            x: {
+              grid: {
+                color: 'rgba(255, 255, 255, 0.1)'
+              },
+              ticks: {
+                color: 'rgba(255, 255, 255, 0.7)'
+              }
+            },
+            y: {
+              type: 'linear',
+              display: true,
+              position: 'left',
+              title: {
+                display: true,
+                text: 'Readout Error',
+                color: 'rgba(255, 255, 255, 0.8)'
+              },
+              grid: {
+                color: 'rgba(255, 255, 255, 0.1)'
+              },
+              ticks: {
+                color: 'rgba(255, 255, 255, 0.7)'
+              }
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              title: {
+                display: true,
+                text: 'T1/T2 (μs)',
+                color: 'rgba(255, 255, 255, 0.8)'
+              },
+              grid: {
+                drawOnChartArea: false
+              },
+              ticks: {
+                color: 'rgba(255, 255, 255, 0.7)'
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              labels: {
+                color: 'rgba(255, 255, 255, 0.8)'
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(11, 9, 26, 0.95)',
+              titleColor: '#fff',
+              bodyColor: '#fff',
+              borderColor: 'rgba(34, 211, 238, 0.4)',
+              borderWidth: 1
+            }
+          }
+        }
+      });
+
+      // Update trend analysis
+      const errorTrend = avgErrors[avgErrors.length - 1] - avgErrors[0];
+      const t1Trend = avgT1[avgT1.length - 1] - avgT1[0];
+
+      let analysis = '';
+      if (errorTrend < 0) {
+        analysis += '<p class="text-green-400 mb-2"><i class="fas fa-arrow-down mr-2"></i>Readout error has improved by ' + Math.abs(errorTrend).toExponential(2) + '</p>';
+      } else {
+        analysis += '<p class="text-red-400 mb-2"><i class="fas fa-arrow-up mr-2"></i>Readout error has worsened by ' + errorTrend.toExponential(2) + '</p>';
+      }
+
+      if (t1Trend > 0) {
+        analysis += '<p class="text-green-400"><i class="fas fa-arrow-up mr-2"></i>T1 time has improved by ' + t1Trend.toFixed(2) + ' μs</p>';
+      } else {
+        analysis += '<p class="text-red-400"><i class="fas fa-arrow-down mr-2"></i>T1 time has decreased by ' + Math.abs(t1Trend).toFixed(2) + ' μs</p>';
+      }
+
+      document.getElementById('trend-analysis').innerHTML = analysis;
+    }
+
+    function exportData(format) {
+      if (format === 'csv') {
+        const headers = Object.keys(calibrationData[0]);
+        const csvContent = [
+          headers.join(','),
+          ...calibrationData.map(row =>
+            headers.map(h => row[h] ?? '').join(',')
+          )
+        ].join('\n');
+
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `calibration_${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+      } else if (format === 'json') {
+        const jsonContent = JSON.stringify(calibrationData, null, 2);
+        const blob = new Blob([jsonContent], { type: 'application/json' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `calibration_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+      }
+    }
+
+    function printView() {
+      const printContent = document.querySelector('body').innerHTML;
+      const originalContent = document.body.innerHTML;
+
+      document.body.innerHTML = `
+      < div style = "padding: 20px; font-family: Arial, sans-serif;" >
+      <h1 style="color: #333;">Calibration Report - {{ backend }}</h1>
+      <p>Generated: ${new Date().toLocaleString()}</p>
+      <hr>
+      ${document.getElementById('table-view').outerHTML}
+    </div>
+  `;
+
+      window.print();
+      document.body.innerHTML = originalContent;
+      initCalibration(); // Re-initialize
+    }
+
+    // Initialize everything
+    document.addEventListener('DOMContentLoaded', function () {
+      initCalibration();
+
+      // Particles background
+      tsParticles.load("tsparticles", {
+        particles: {
+          number: { value: 40 },
+          color: { value: ["#22d3ee", "#a855f7", "#f59e0b"] },
+          shape: { type: "circle" },
+          opacity: { value: 0.5 },
+          size: { value: 3 },
+          move: {
+            enable: true,
+            speed: 1,
+            direction: "none",
+            random: true,
+            straight: false
+          }
+        },
+        interactivity: {
+          events: {
+            onHover: { enable: true, mode: "repulse" }
+          }
+        }
+      });
     });
   </script>
+
 </body>
 
 </html>

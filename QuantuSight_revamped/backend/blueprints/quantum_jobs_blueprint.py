@@ -21,28 +21,17 @@ quantum_jobs_bp = Blueprint("quantum_jobs", __name__, url_prefix="/quantum")
 from qiskit import QuantumCircuit
 from qiskit.circuit.library import XGate
 from qiskit.qpy import dump as qpy_dump, load as qpy_load
+from qiskit.visualization import circuit_drawer
 from qiskit import transpile
 
-try:
-    from qiskit.visualization import circuit_drawer
-    HAS_VISUALIZATION = True
-except ImportError:
-    circuit_drawer = None
-    HAS_VISUALIZATION = False
-
-
 # Qiskit Runtime (IBM Quantum)
-from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2 as Sampler
+from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2 as Sampler, EstimatorV2 as Estimator
+from qiskit.quantum_info import SparsePauliOp
 
-try:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    HAS_MATPLOTLIB = True
-except ImportError:
-    plt = None
-    HAS_MATPLOTLIB = False
-
+# Matplotlib headless
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 quantum_jobs_bp = Blueprint("quantum_jobs", __name__, url_prefix="/quantum")
 
@@ -264,8 +253,6 @@ def _build_circuit(num_qubits: int, ops: dict) -> QuantumCircuit:
 #circuit rendering on dashboard
 
 def _draw_and_save(circuit, fname_base):
-    if not HAS_MATPLOTLIB or not HAS_VISUALIZATION:
-        return None  # Or return a placeholder URL
     save_dir = os.path.join(current_app.static_folder, "circuits")
     os.makedirs(save_dir, exist_ok=True)
     path = os.path.join(save_dir, f"{fname_base}.png")
@@ -339,8 +326,6 @@ def _extract_circuit_from_job(job):
 def _draw_and_save_svg(circuit: QuantumCircuit, fname_base: str) -> str:
     """Draw circuit with circuit_drawer (mpl) and save as SVG under static/circuits.
        Returns the URL path (url_for('static', ...))."""
-    if not HAS_MATPLOTLIB or not HAS_VISUALIZATION:
-        return "" # Frontend should handle empty string
     save_dir = _ensure_circuits_dir()
     fname = f"{fname_base}.svg"
     path = os.path.join(save_dir, fname)
@@ -446,6 +431,8 @@ def create_job():
         mode = (data.get("mode") or "builder").lower()
         backend_name = data.get("backend") or "ibmq_qasm_simulator"
         shots = int(data.get("shots") or 1024)
+        job_type = (data.get("job_type") or "sampler").lower()
+        observables_str = data.get("observables") or ""
 
         if mode == "qpy":
             if "qpy_file" in request.files:
@@ -550,8 +537,91 @@ def create_job():
         service = QiskitRuntimeService(channel="ibm_quantum_platform")
         backend = service.backend(backend_name)
         transpiled_circuit = transpile(circuit, backend=backend, optimization_level=3)
-        sampler = Sampler(mode=backend, options={"default_shots": shots})
-        job = sampler.run([transpiled_circuit])
+
+        if job_type == "estimator":
+            # --- ESTIMATOR MODE ---
+            # Parse observables "IZ, XI, ZZ"
+            if not observables_str.strip():
+                 # Default to Z on all qubits if none provided
+                 obs_list = ["Z" * circuit.num_qubits]
+            else:
+                 obs_list = [s.strip() for s in observables_str.split(",") if s.strip()]
+            
+            # Create SparsePauliOp
+            # We must map these logical ops to the physical layout from transpilation
+            # otherwise Estimator complains about mismatch (e.g. 2 qubits vs 127)
+            logical_observables = [SparsePauliOp.from_list([(o, 1)]) for o in obs_list]
+            
+            mapped_observables = []
+            if transpiled_circuit.layout:
+                # 'initial_layout' is a Layout object mapping virtual Qubits -> physical indices (integers)
+                # or possibly virtual Qibit -> physical Qubit?
+                # The safest way for apply_layout is to provide a LIST of physical indices
+                # corresponding to logical qubit 0, 1, 2...
+                layout_obj = transpiled_circuit.layout.initial_layout
+                
+                # Get the virtual qubits in order of the original circuit (usually qargs)
+                # But safer to just iterate range(circuit.num_qubits) if we assume standard register
+                
+                # Let's build the list of physical indices for logical q[0], q[1], ...
+                # layout_obj[v_bit] returns the physical bit index (int) or physical Qubit?
+                # Qiskit 1.0+: Layout behaves like a dict.
+                
+                # We need to construct the list `[p0, p1, ...]` where `pi` is the physical index for logical `qi`.
+                physical_qubits_indices = []
+                virtual_bits = layout_obj.get_virtual_bits() # dict {vbit: pbit}
+                
+                # Depending on Qiskit version, vbit might be Qubit and pbit might be Qubit or int
+                # Let's robustly find the index
+                
+                # Sort virtual bits by their register index to ensure we get q[0], q[1]... order
+                # NOTE: This assumes a single QuantumRegister for simplicity, or we rely on circuit.qubits order
+                
+                for v_qubit in circuit.qubits:
+                     # Get the physical bit/qubit mapped to this virtual qubit
+                     if v_qubit in virtual_bits:
+                         p_bit = virtual_bits[v_qubit]
+                         # If p_bit is a Qubit object, get its index in the backend/transpiled circuit?
+                         # Actually transpiled_circuit.qubits might help, but let's try to interpret p_bit
+                         
+                         if isinstance(p_bit, int):
+                             physical_qubits_indices.append(p_bit)
+                         else:
+                             # It's a Qubit object, find its index in the transpiled circuit's qubits (or backend)
+                             # Usually backend.qubits logic? 
+                             # Simpler: transpiled_circuit.find_bit(p_bit).index might work if it exists in the output
+                             # But simpler yet: Qiskit's apply_layout handles a list of integers.
+                             # If we have a Layout object where values are Qubits, we need their indices.
+                             
+                             # Let's try to just get the integer index property if it exists, or look it up
+                             # in the transpiled circuit's qregs? No, transpiled circuit has physical qubits.
+                             # If we simply pass the list of SIZE num_qubits, apply_layout might expect indices.
+                             
+                             # Attempt to find index in the layout's physical register?
+                             physical_qubits_indices.append(transpiled_circuit.qubits.index(p_bit))
+                     else:
+                        # Should not happen if full layout exists, but default to identity?
+                        physical_qubits_indices.append(circuit.qubits.index(v_qubit))
+
+                for op in logical_observables:
+                    mapped_op = op.apply_layout(physical_qubits_indices, transpiled_circuit.num_qubits)
+                    mapped_observables.append(mapped_op)
+            else:
+                # Fallback if no layout (e.g. simulator without mapping)
+                mapped_observables = logical_observables
+
+            estimator = Estimator(mode=backend)
+            # EstimatorV2 run() takes an iterable of PUBs: (circuit, observables)
+            pub = (transpiled_circuit, mapped_observables)
+            job = estimator.run([pub])
+            
+            msg_program = "estimator"
+
+        else:
+            # --- SAMPLER MODE ---
+            sampler = Sampler(mode=backend, options={"default_shots": shots})
+            job = sampler.run([transpiled_circuit])
+            msg_program = "sampler"
 
         return jsonify({
             "ok": True,
@@ -560,6 +630,7 @@ def create_job():
             "shots": shots,
             "image_url": image_url,
             "mode": mode,
+            "program": msg_program, # Explicitly return program type
             "circuit_name": getattr(circuit, "name", None),
         }), 200
 

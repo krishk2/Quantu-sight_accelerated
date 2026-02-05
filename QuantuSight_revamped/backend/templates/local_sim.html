@@ -1,538 +1,1019 @@
 <!DOCTYPE html>
+
 <html lang="en">
 
 <head>
-  <meta charset="utf-8">
-  <title>Quantum Drag & Drop Composer</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Google Fonts -->
+
+  <meta charset="utf-8" />
+
+  <title>Quantum Drag & Drop Simulator</title>
+
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Poppins:wght@400;600&display=swap"
     rel="stylesheet">
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
   <style>
     body {
+
       font-family: 'Poppins', sans-serif;
+
       margin: 0;
-      overflow-x: hidden;
+
+      background: radial-gradient(circle at 10% 20%, #0a0018, #10002b);
+
+      color: #e0e0ff;
+
     }
 
     h1 {
+
+      font-family: 'Orbitron';
+
       color: #c8a4ff;
+
       margin: 16px;
-      font-size: 28px;
-      font-family: 'Orbitron', sans-serif;
-      text-shadow: 0 0 10px rgba(190, 120, 255, 0.7);
+
     }
 
-    /* ===== Gate Palette ===== */
     .gate-palette {
+
       display: flex;
+
       gap: 12px;
+
       padding: 12px 16px;
-      background: rgba(20, 0, 40, 0.7);
-      backdrop-filter: blur(10px);
+
+      background: rgba(20, 0, 40, .85);
+
       position: sticky;
-      top: 0;
-      z-index: 100;
-      box-shadow: 0 0 20px rgba(150, 100, 255, 0.4);
-      border-radius: 12px;
+
+      top: 60px;
+
+      z-index: 10;
+
     }
 
     .gate {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 10px 14px;
-      border-radius: 8px;
-      cursor: grab;
-      user-select: none;
-      font-weight: 700;
-      color: white;
-      text-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
-      transition: 0.3s ease;
-    }
 
-    .gate:active {
-      cursor: grabbing;
-      transform: scale(0.95);
+      padding: 10px 14px;
+
+      border-radius: 8px;
+
+      font-weight: 700;
+
+      cursor: grab;
+
+      color: white;
+
     }
 
     .gate-h {
-      background: #8e24aa;
+
+      background: #8e24aa
     }
 
     .gate-x {
-      background: #1e88e5;
+
+      background: #1e88e5
     }
 
     .gate-y {
-      background: #43a047;
+
+      background: #43a047
     }
 
     .gate-z {
-      background: #fb8c00;
-    }
 
-    .gate-rx,
-    .gate-ry,
-    .gate-rz {
-      background: #aa00ff;
-    }
-
-    .gate-cx-control {
-      background: #ffca28;
-      color: #000;
-    }
-
-    .gate-cx-target {
-      background: #26c6da;
+      background: #fb8c00
     }
 
     .gate-measure {
-      background: #e53935;
+
+      background: #e53935
     }
 
-    /* ===== Main Layout ===== */
-    .main-container {
-      display: flex;
-      gap: 16px;
-      padding: 16px;
-    }
+    .gate-cx-control {
 
-    .left-panel {
-      width: 240px;
-      background: rgba(20, 0, 40, 0.8);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: 0 0 18px rgba(150, 100, 255, 0.4);
-      flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      color: #e0e0ff;
-    }
+      background: #ffca28;
 
-    .left-panel select,
-    .left-panel input[type=number] {
-      width: 100%;
-      padding: 8px;
-      border-radius: 6px;
-      border: none;
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      font-weight: 600;
-    }
+      color: black;
 
-    .control-buttons {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+      border-radius: 50%;
 
-    .control-buttons .btn {
-      width: 100%;
-      padding: 12px 0;
-      font-size: 16px;
+      width: 32px;
+
       text-align: center;
-      color: #c8a4ff;
-      background: rgba(255, 255, 255, 0.05);
-      border-radius: 8px;
-      border: 1px solid rgba(200, 164, 255, 0.3);
-      cursor: pointer;
-      font-weight: 600;
-      transition: 0.3s ease;
+
     }
 
-    .control-buttons .btn:hover {
-      background: rgba(200, 164, 255, 0.2);
+    .gate-cx-target {
+
+      background: #26c6da;
+
+      border-radius: 50%;
+
+      width: 32px;
+
+      text-align: center;
+
     }
 
-    .btn {
-      padding: 8px 12px;
-      border-radius: 8px;
-      border: none;
-      cursor: pointer;
-      font-weight: 600;
-    }
+    .container {
 
-    .btn-primary {
-      background: linear-gradient(90deg, #7a00ff, #8a4fff, #00b7ff);
-      color: white;
-      box-shadow: 0 0 15px rgba(140, 70, 255, 0.6);
-      font-family: 'Orbitron', sans-serif;
-    }
-
-    .btn-primary:hover {
-      box-shadow: 0 0 25px rgba(160, 80, 255, 0.9);
-    }
-
-    /* ===== Right Panel ===== */
-    .right-panel {
-      flex: 1;
       display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
 
-    .circuit-container {
-      flex: 1;
-      background: rgba(20, 0, 40, 0.8);
-      border-radius: 12px;
       padding: 16px;
-      box-shadow: 0 0 20px rgba(150, 100, 255, 0.4);
-      overflow-x: auto;
-      overflow-y: auto;
+
+      gap: 16px;
+
     }
 
-    .bottom-panel {
-      text-align: left;
+    .sidebar {
+
+      width: 240px;
+
+      background: rgba(20, 0, 40, .85);
+
+      padding: 16px;
+
+      border-radius: 12px;
+
+    }
+
+    .sidebar button,
+
+    .sidebar select,
+
+    .sidebar input {
+
+      width: 100%;
+
+      margin-bottom: 10px;
+
+      padding: 8px;
+
+      border-radius: 6px;
+
+      border: none;
+
+      background: rgba(255, 255, 255, .1);
+
+      color: white;
+
+      font-weight: 600;
+
+    }
+
+    .content {
+
+      flex: 1
+    }
+
+    .circuit-split {
+
       display: flex;
-      flex-direction: column;
-      gap: 6px;
+
+      gap: 16px;
+
+    }
+
+    .circuit-panel {
+
+      flex: 1
+    }
+
+    .bloch-panel {
+
+      width: 420px;
+
+      background: #fff;
+
+      border-radius: 12px;
+
+      overflow: hidden;
+
+    }
+
+    #sphere-viewport {
+
+      width: 100%;
+
+      height: 360px;
+
+      position: relative;
+
     }
 
     .circuit-line {
+
       display: flex;
+
       align-items: center;
-      margin: 16px 0;
-      /* increased spacing */
-      position: relative;
-      min-height: 50px;
-      /* increased from 40px */
+
+      margin: 12px 0;
+
     }
 
     .qubit-label {
+
       width: 60px;
-      font-weight: 700;
-      margin-right: 8px;
+
       text-align: right;
+
+      margin-right: 8px;
+
       color: #c8a4ff;
+
+      font-weight: 700;
+
+    }
+
+    .qubit-btn {
+
+      background: #c8a4ff;
+
+      border: none;
+
+      border-radius: 6px;
+
+      padding: 4px 8px;
+
+      font-weight: 700;
+
+      cursor: pointer;
+
     }
 
     .line-bar {
+
       flex: 1;
-      height: 44px;
-      /* increased from 36px */
-      background: rgba(255, 255, 255, 0.08);
-      /* slightly brighter */
+
+      height: 36px;
+
+      background: rgba(255, 255, 255, .05);
+
+      border-radius: 6px;
+
       position: relative;
-      border-radius: 8px;
+
     }
 
     .placed-gate {
+
       position: absolute;
+
       top: 50%;
+
       transform: translateY(-50%);
+
       padding: 6px 10px;
+
       border-radius: 6px;
+
       font-weight: 700;
+
       cursor: pointer;
-      white-space: nowrap;
-      z-index: 10;
-      box-shadow: 0 0 12px rgba(150, 100, 255, 0.7);
+
     }
 
-    body {
-      font-family: 'Poppins', sans-serif;
-      margin: 0;
-      overflow-x: hidden;
-      background-color: #0B0E14;
-      color: white;
-      background-image:
-        radial-gradient(circle at 15% 50%, rgba(168, 85, 247, 0.08), transparent 25%),
-        radial-gradient(circle at 85% 30%, rgba(79, 70, 229, 0.08), transparent 25%);
-    }
+    #job-info {
 
-    h1 {
-      color: #c8a4ff;
-      margin: 16px;
-      font-size: 28px;
-      font-family: 'Orbitron', sans-serif;
-      text-shadow: 0 0 10px rgba(190, 120, 255, 0.7);
+      margin-top: 8px;
+
+      font-size: 14px;
+
+      color: #aaa
     }
 
     #results {
+
+      margin-top: 8px;
+
       font-family: monospace;
-      font-size: 0.95em;
-      margin-top: 4px;
-      white-space: pre-wrap;
-      color: #fff;
+
+      white-space: pre-wrap
     }
 
-    .jobmeta {
-      font-size: 14px;
-      color: #aaa;
-      margin-top: 4px;
-    }
+    .axis-label {
 
-    /* ===== Navbar Styles ===== */
-    .glass-nav {
-      background: rgba(11, 14, 20, 0.7);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      position: absolute;
+
+      font-weight: bold;
+
+      font-family: serif;
+
+      font-size: 18px;
+
+      pointer-events: none;
+
+      color: #333;
+
+      text-shadow: 1px 1px 2px white;
+
     }
   </style>
-  <script src="https://cdn.tailwindcss.com"></script>
+
 </head>
 
 <body>
 
-  <!-- Navbar -->
-  <nav class="fixed top-0 w-full z-50 glass-nav transition-all duration-300">
-    <div class="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-      <!-- Logo -->
-      <a href="{{ url_for('home') }}" class="flex items-center gap-2 group">
-        <div
-          class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-lg shadow-purple-500/20 group-hover:shadow-purple-500/40 transition-all">
-          S
-        </div>
-        <span
-          class="text-xl font-bold tracking-tight text-white group-hover:text-purple-400 transition-colors">Stark</span>
-      </a>
-
-      <!-- Desktop Links -->
-      <div class="hidden md:flex items-center gap-8">
-        <a href="{{ url_for('home') }}"
-          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Home</a>
-        <a href="{{ url_for('dashboard') }}"
-          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Dashboard</a>
-        <a href="{{ url_for('quantum_jobs') }}"
-          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Jobs</a>
-        <a href="{{ url_for('local_sim') }}" class="text-sm font-medium text-purple-400">Simulator</a>
-        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
-          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">ML Insights</a>
-      </div>
-
-      <!-- Login/User Action -->
-      <div class="flex items-center gap-4">
-        {% if user %}
-        <div class="flex items-center gap-6">
-          <a href="{{ url_for('dashboard') }}"
-            class="hidden md:flex items-center gap-3 pl-4 border-l border-gray-800 hover:opacity-80 transition">
-            {% if user.picture %}
-            <img src="{{ user.picture }}" alt="Profile" class="w-9 h-9 rounded-full border border-gray-700">
-            {% else %}
-            <div
-              class="w-9 h-9 rounded-full bg-gradient-to-r from-purple-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-lg">
-              {{ user.name[0] | upper }}
-            </div>
-            {% endif %}
-            <div class="text-right hidden lg:block">
-              <p class="text-xs font-bold text-white">{{ user.name }}</p>
-            </div>
-          </a>
-
-          <!-- Logout Option -->
-          <a href="/logout" class="hidden md:block text-gray-400 hover:text-red-400 transition-colors" title="Sign Out">
-            <i data-feather="log-out" class="w-5 h-5"></i>
-          </a>
-        </div>
-        {% else %}
-        <a href="{{ url_for('login_page') }}"
-          class="hidden md:inline-flex items-center justify-center px-6 py-2 text-sm font-bold text-white transition-all duration-200 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500">
-          Sign In
-        </a>
-        <a href="{{ url_for('login_page') }}"
-          class="hidden sm:inline-flex items-center justify-center px-6 py-2 text-sm font-bold text-white transition-all duration-200 bg-gradient-to-r from-purple-500 to-indigo-600 rounded-lg hover:from-purple-400 hover:to-indigo-500 shadow-lg shadow-purple-500/20">
-          Get Started
-        </a>
-        {% endif %}
-
-        <!-- Mobile Menu Button -->
-        <button id="mobile-menu-btn" class="md:hidden text-gray-300 hover:text-white">
-          <i data-feather="menu"></i>
-        </button>
-      </div>
-
-      <!-- Mobile Menu (Hidden) -->
-      <div id="mobile-menu"
-        class="hidden md:hidden absolute top-20 left-0 w-full bg-[#0b0e14]/95 backdrop-blur-xl border-b border-white/10 p-6 flex flex-col gap-4 shadow-2xl">
-        <a href="{{ url_for('home') }}" class="text-gray-400 hover:text-white font-medium">Home</a>
-        <a href="{{ url_for('dashboard') }}" class="text-gray-400 hover:text-white font-medium">Dashboard</a>
-        <a href="{{ url_for('quantum_jobs') }}" class="text-gray-400 hover:text-white font-medium">Jobs</a>
-        <a href="{{ url_for('local_sim') }}" class="text-purple-400 font-medium">Simulator</a>
-        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
-          class="text-gray-400 hover:text-white font-medium">ML Insights</a>
-        {% if user %}
-        <div class="border-t border-white/10 pt-4 mt-2 flex items-center justify-between">
-          <span class="text-sm font-bold">{{ user.name }}</span>
-          <a href="/logout" class="text-red-400 text-sm">Sign Out</a>
-        </div>
-        {% else %}
-        <a href="{{ url_for('login_page') }}"
-          class="text-center py-2 bg-purple-600 rounded-lg text-white font-bold">Sign In</a>
-        {% endif %}
-      </div>
+  <!-- Custom Navbar for Simulator -->
+  <nav
+    style="display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 2rem; background: rgba(11, 14, 20, 0.8); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 100; border-bottom: 1px solid rgba(255,255,255,0.05);">
+    <div
+      style="font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 1.2rem; display: flex; align-items: center; gap: 8px; color: white;">
+      <div
+        style="width: 32px; height: 32px; background: linear-gradient(135deg, #a855f7, #6366f1); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+        S</div>
+      <span>Stark</span>
+    </div>
+    <div style="display: flex; gap: 24px;">
+      <a href="{{ url_for('home') }}"
+        style="color: #9ca3af; text-decoration: none; font-size: 0.9rem; transition: color 0.2s;"
+        onmouseover="this.style.color='white'" onmouseout="this.style.color='#9ca3af'">Home</a>
+      <a href="{{ url_for('dashboard') }}"
+        style="color: #9ca3af; text-decoration: none; font-size: 0.9rem; transition: color 0.2s;"
+        onmouseover="this.style.color='white'" onmouseout="this.style.color='#9ca3af'">Dashboard</a>
+      <a href="{{ url_for('quantum_jobs') }}"
+        style="color: #9ca3af; text-decoration: none; font-size: 0.9rem; transition: color 0.2s;"
+        onmouseover="this.style.color='white'" onmouseout="this.style.color='#9ca3af'">Jobs</a>
+      <a href="{{ url_for('calibration_page') }}"
+        style="color: #9ca3af; text-decoration: none; font-size: 0.9rem; transition: color 0.2s;"
+        onmouseover="this.style.color='white'" onmouseout="this.style.color='#9ca3af'">Calibration</a>
+      <a href="https://mlfrombusinessman.streamlit.app/" target="_blank"
+        style="color: #a855f7; text-decoration: none; font-weight: 600; font-size: 0.9rem;">ML Insights</a>
     </div>
   </nav>
-  <div class="h-20"></div>
 
-  <h1>
-    Quantum Simulator
-  </h1>
+  <h1 style="margin-top: 20px;">Quantum Drag & Drop Simulator</h1>
 
+  <div class="gate-palette">
 
-  <div class="gate-palette" id="palette">
-    <div class="gate gate-h" draggable="true" data-gate="h" title="Hadamard (H)">H</div>
-    <div class="gate gate-x" draggable="true" data-gate="x" title="Pauli-X (X)">X</div>
-    <div class="gate gate-y" draggable="true" data-gate="y" title="Pauli-Y (Y)">Y</div>
-    <div class="gate gate-z" draggable="true" data-gate="z" title="Pauli-Z (Z)">Z</div>
-    <div class="gate gate-rx" draggable="true" data-gate="rx" title="RX(π/4)">RX</div>
-    <div class="gate gate-ry" draggable="true" data-gate="ry" title="RY(π/4)">RY</div>
-    <div class="gate gate-rz" draggable="true" data-gate="rz" title="RZ(π/4)">RZ</div>
-    <div class="gate gate-cx-control" draggable="true" data-gate="cx" title="CNOT Gate">CX</div>
-    <div class="gate gate-measure" draggable="true" data-gate="measure" title="Measurement">M</div>
+    <div class="gate gate-h" draggable="true" data-gate="h">H</div>
+
+    <div class="gate gate-x" draggable="true" data-gate="x">X</div>
+
+    <div class="gate gate-y" draggable="true" data-gate="y">Y</div>
+
+    <div class="gate gate-z" draggable="true" data-gate="z">Z</div>
+
+    <div class="gate gate-cx-control" draggable="true" data-gate="cx">CX</div>
+
+    <div class="gate gate-measure" draggable="true" data-gate="measure">M</div>
+
   </div>
 
-  <div class="main-container">
-    <div class="left-panel">
-      <h3>Backend & Shots</h3>
-      <select id="backend-select">
-        <option value="aer">AerSimulator (local)</option>
-        <option value="fake_manila">FakeManilaV2</option>
-        <option value="fake_athens">FakeAthensV2</option>
-        <option value="fake_jakarta">FakeJakartaV2</option>
+  <div class="container">
+
+    <div class="sidebar">
+
+      <label>Backend</label>
+
+      <select id="backend">
+
+        <option value="aer">AerSimulator</option>
+
+        <option value="fake_manila">FakeManila</option>
+
+        <option value="fake_athens">FakeAthens</option>
+
+        <option value="fake_jakarta">FakeJakarta</option>
+
       </select>
-      <div>
-        Shots: <input type="number" id="shots-input" value="1024" min="1" max="100000">
-      </div>
-      <div class="control-buttons">
-        <button class="btn" id="add-qubit">+ Qubit</button>
-        <button class="btn" id="remove-qubit">− Qubit</button>
-        <button class="btn" id="add-step">+ Step</button>
-        <button class="btn" id="remove-step">− Step</button>
-      </div>
+
+      <label>Shots</label>
+
+      <input id="shots" type="number" value="1024">
+
+      <button onclick="addQubit()">+ Qubit</button>
+
+      <button onclick="removeQubit()">− Qubit</button>
+
+      <button id="run">Run</button>
+
     </div>
 
-    <div class="right-panel">
-      <div class="circuit-container" id="circuit-lines"></div>
-      <div class="bottom-panel">
-        <button class="btn btn-primary" id="run-sim">🚀 Run Job</button>
-        <div id="job-info" class="jobmeta"></div>
-        <div id="results"></div>
-        <canvas id="hist-canvas" width="400" height="200"></canvas>
+    <div class="content">
+
+      <div class="circuit-split">
+
+        <div id="circuit" class="circuit-panel"></div>
+
+        <div class="bloch-panel">
+
+          <div id="sphere-viewport">
+
+            <div id="label-x" class="axis-label">x</div>
+
+            <div id="label-y" class="axis-label">y</div>
+
+            <div id="label-z" class="axis-label">z</div>
+
+            <div id="label-0" class="axis-label" style="color:#4b0082;">|0⟩</div>
+
+            <div id="label-1" class="axis-label" style="color:#4b0082;">|1⟩</div>
+
+          </div>
+
+        </div>
+
       </div>
+
+      <div id="job-info"></div>
+
+      <pre id="results"></pre>
+
+      <canvas id="hist" height="180"></canvas>
+
     </div>
+
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script>
-    let nQubits = 2, nSteps = 4, grid = [];
+  <!-- ================= BLOCH SPHERE (UNCHANGED) ================= -->
 
-    function initGrid() { grid = []; for (let r = 0; r < nQubits; r++) grid.push(new Array(nSteps).fill(null)); renderGrid(); }
-    function renderGrid() {
-      const container = document.getElementById('circuit-lines'); container.innerHTML = '';
-      for (let r = 0; r < nQubits; r++) {
-        const lineDiv = document.createElement('div'); lineDiv.className = 'circuit-line';
-        const label = document.createElement('div'); label.className = 'qubit-label'; label.textContent = 'q[' + r + ']';
-        lineDiv.appendChild(label);
-        const bar = document.createElement('div'); bar.className = 'line-bar'; bar.dataset.row = r;
-        lineDiv.appendChild(bar);
-        for (let c = 0; c < nSteps; c++) {
-          const gate = grid[r][c]; if (gate) {
-            const gdiv = document.createElement('div'); gdiv.className = 'placed-gate';
-            gdiv.textContent = gate.gate.toUpperCase();
-            if (gate.gate === 'cx') { gdiv.classList.add(gate.role === 'control' ? 'gate-cx-control' : 'gate-cx-target'); gdiv.textContent = gate.role === 'control' ? '●' : '⊕'; }
-            else gdiv.classList.add('gate-' + gate.gate.toLowerCase());
-            gdiv.style.left = (c * 60) + 'px';
-            gdiv.title = gate.gate;
-            gdiv.addEventListener('click', () => { grid[r][c] = null; renderGrid(); });
-            bar.appendChild(gdiv);
+  <script type="importmap">
+
+{
+
+ "imports":{
+
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+
+ }
+
+}
+
+</script>
+
+  <script type="module">
+
+    import * as THREE from 'three';
+
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    let scene, camera, renderer, controls, arrow;
+
+    let currentVector = new THREE.Vector3(0, 1, 0);
+
+    let isAnimating = false;
+
+    const gateQueue = [];
+
+    const labelData = [
+
+      { id: 'label-x', pos: new THREE.Vector3(2.5, 0, 0) },
+
+      { id: 'label-y', pos: new THREE.Vector3(0, 0, 2.5) },
+
+      { id: 'label-z', pos: new THREE.Vector3(0.2, 2.1, 0) },
+
+      { id: 'label-0', pos: new THREE.Vector3(0, 2.6, 0) },
+
+      { id: 'label-1', pos: new THREE.Vector3(0, -2.6, 0) }
+
+    ];
+
+    function initBloch() {
+
+      const c = document.getElementById('sphere-viewport');
+
+      scene = new THREE.Scene();
+
+      scene.background = new THREE.Color(0xffffff);
+
+      camera = new THREE.PerspectiveCamera(45, c.clientWidth / c.clientHeight, .1, 1000);
+
+      camera.position.set(5, 4, 6);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+
+      renderer.setSize(c.clientWidth, c.clientHeight);
+
+      c.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+
+      controls.enableDamping = true;
+
+      scene.add(new THREE.AmbientLight(0xffffff, .7));
+
+      const light = new THREE.PointLight(0xffffff, 1);
+
+      light.position.set(5, 5, 5);
+
+      scene.add(light);
+
+      scene.add(new THREE.Mesh(
+
+        new THREE.SphereGeometry(2, 64, 64),
+
+        new THREE.MeshPhongMaterial({ color: 0xf0f0f5, transparent: true, opacity: .15, side: THREE.DoubleSide })
+
+      ));
+
+      createCircle(2.01, 0x333333, 'x');
+
+      createCircle(2.01, 0xcccccc, 'y');
+
+      createCircle(2.01, 0xcccccc, 'z');
+
+      addAxis(new THREE.Vector3(2.5, 0, 0));
+
+      addAxis(new THREE.Vector3(0, 2.5, 0));
+
+      addAxis(new THREE.Vector3(0, 0, 2.5));
+
+      arrow = new THREE.ArrowHelper(currentVector, new THREE.Vector3(), 2, 0x4b0082, .3, .15);
+
+      scene.add(arrow);
+
+      animate();
+
+    }
+
+    function createCircle(r, c, p) {
+
+      const pts = new THREE.EllipseCurve(0, 0, r, r, 0, Math.PI * 2).getPoints(128);
+
+      const g = new THREE.BufferGeometry().setFromPoints(pts);
+
+      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: c }));
+
+      if (p === 'x') l.rotation.x = Math.PI / 2;
+
+      if (p === 'y') l.rotation.y = Math.PI / 2;
+
+      scene.add(l);
+
+    }
+
+    function addAxis(end) {
+
+      scene.add(new THREE.Line(
+
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), end]),
+
+        new THREE.LineBasicMaterial({ color: 0x999999 })
+
+      ));
+
+    }
+
+    // ===== ADD START (Bloch animation + arc) =====
+
+    function performRotation(axis, angle) {
+
+      const start = currentVector.clone();
+
+      const duration = 800;
+
+      let startTime = null;
+
+      const arcPoints = [start.clone().multiplyScalar(2)];
+
+      const arcGeo = new THREE.BufferGeometry();
+
+      const arcLine = new THREE.Line(
+
+        arcGeo,
+
+        new THREE.LineBasicMaterial({ color: 0x4b0082 })
+
+      );
+
+      scene.add(arcLine);
+
+      function step(t) {
+
+        if (!startTime) startTime = t;
+
+        const progress = Math.min((t - startTime) / duration, 1);
+
+        const next = start.clone().applyAxisAngle(axis, progress * angle);
+
+        arrow.setDirection(next.clone().normalize());
+
+        arcPoints.push(next.clone().multiplyScalar(2));
+
+        arcGeo.setFromPoints(arcPoints);
+
+        if (progress < 1) {
+
+          requestAnimationFrame(step);
+
+        } else {
+
+          currentVector.copy(next);
+
+          setTimeout(() => scene.remove(arcLine), 1500);
+
+          isAnimating = false;
+
+          if (gateQueue.length === 0 && isReplaySession) {
+
+            // All gates finished → reset Bloch
+
+            setTimeout(() => {
+
+              resetBloch();
+
+              isReplaySession = false;
+
+            }, 600);
+
+          } else {
+
+            processNextGate();
+
           }
+
         }
-        container.appendChild(lineDiv);
+
       }
-      setupDroppable();
+
+      requestAnimationFrame(step);
+
     }
 
-    document.querySelectorAll('.gate[draggable="true"]').forEach(el => {
-      el.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/gate', el.dataset.gate); });
-    });
+    window.resetBloch = () => {
 
-    function setupDroppable() {
-      document.querySelectorAll('.line-bar').forEach(bar => {
-        bar.addEventListener('dragover', ev => ev.preventDefault());
-        bar.addEventListener('drop', ev => {
-          ev.preventDefault();
-          const gateType = ev.dataTransfer.getData('text/gate');
-          const row = parseInt(bar.dataset.row);
-          const rect = bar.getBoundingClientRect();
-          let col = Math.floor((ev.clientX - rect.left) / 60); if (col >= nSteps) col = nSteps - 1;
-          onDropGate(gateType, row, col);
-        });
+      currentVector.set(0, 1, 0);
+
+      arrow.setDirection(currentVector);
+
+    };
+
+    window.applyGate = (g, gateEl = null) => {
+
+      gateQueue.push({ g, gateEl });
+
+      processNextGate();
+
+    };
+
+    function processNextGate() {
+
+      if (isAnimating || gateQueue.length === 0) return;
+
+      const { g, gateEl } = gateQueue.shift();
+
+      isAnimating = true;
+
+      let isReplaySession = false;
+
+      // Highlight active gate
+
+      if (gateEl) {
+
+        gateEl.style.transform = "scale(1.3)";
+
+        gateEl.style.boxShadow = "0 0 12px #c8a4ff";
+
+      }
+
+      const map = {
+
+        h: new THREE.Vector3(1, 1, 0).normalize(),
+
+        x: new THREE.Vector3(1, 0, 0),
+
+        y: new THREE.Vector3(0, 0, 1),
+
+        z: new THREE.Vector3(0, 1, 0)
+
+      };
+
+      performRotation(map[g], Math.PI);
+
+      // Remove highlight AFTER animation
+
+      setTimeout(() => {
+
+        if (gateEl) {
+
+          gateEl.style.transform = "";
+
+          gateEl.style.boxShadow = "";
+
+        }
+
+      }, 800);
+
+    }
+
+    function animate() {
+
+      requestAnimationFrame(animate);
+
+      controls.update();
+
+      updateLabels();
+
+      renderer.render(scene, camera);
+
+    }
+
+    function updateLabels() {
+
+      const c = document.getElementById('sphere-viewport');
+
+      labelData.forEach(d => {
+
+        const el = document.getElementById(d.id);
+
+        const v = d.pos.clone().project(camera);
+
+        el.style.left = (v.x + 1) / 2 * c.clientWidth + 'px';
+
+        el.style.top = -(v.y - 1) / 2 * c.clientHeight + 'px';
+
       });
+
     }
 
-    function onDropGate(gateType, row, col) {
-      if (gateType === 'cx') {
-        const column = grid.map(r => r[col]);
-        const controlRow = column.findIndex(c => c && c.gate === 'cx' && c.role === 'control');
-        const targetRow = column.findIndex(c => c && c.gate === 'cx' && c.role === 'target');
-        if (controlRow === -1) grid[row][col] = { gate: 'cx', role: 'control' };
-        else if (targetRow === -1 && row !== controlRow) grid[row][col] = { gate: 'cx', role: 'target' };
-        else { for (let r = 0; r < nQubits; r++) { if (grid[r][col] && grid[r][col].gate === 'cx') grid[r][col] = null; } grid[row][col] = { gate: 'cx', role: 'control' }; }
-      } else grid[row][col] = { gate: gateType };
-      renderGrid();
-    }
+    initBloch();
 
-    document.getElementById('add-qubit').addEventListener('click', () => { grid.push(new Array(nSteps).fill(null)); nQubits++; renderGrid(); });
-    document.getElementById('remove-qubit').addEventListener('click', () => { if (nQubits > 1) { grid.pop(); nQubits--; renderGrid(); } });
-    document.getElementById('add-step').addEventListener('click', () => { for (let r = 0; r < nQubits; r++) grid[r].push(null); nSteps++; renderGrid(); });
-    document.getElementById('remove-step').addEventListener('click', () => { if (nSteps > 1) { for (let r = 0; r < nQubits; r++) grid[r].pop(); nSteps--; renderGrid(); } });
-
-    function buildCircuitJson() {
-      const cells = []; for (let r = 0; r < nQubits; r++) { for (let c = 0; c < nSteps; c++) { const cell = grid[r][c]; if (cell) cells.push(Object.assign({ row: r, col: c }, cell)); } }
-      return { nqubits: nQubits, nsteps: nSteps, cells };
-    }
-
-    document.getElementById('run-sim').addEventListener('click', async () => {
-      const backend = document.getElementById('backend-select').value;
-      const shots = parseInt(document.getElementById('shots-input').value) || 1024;
-      const payload = buildCircuitJson();
-      const jobInfo = document.getElementById('job-info');
-      const results = document.getElementById('results');
-      jobInfo.textContent = 'Submitting job...';
-      results.textContent = 'Running...';
-      const startTime = performance.now();
-      try {
-        const res = await fetch('/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ circuit: payload, backend, shots }) });
-        if (!res.ok) throw new Error(await res.text());
-        const data = await res.json();
-        const endTime = performance.now();
-        const elapsedTime = (endTime - startTime).toFixed(2);
-        jobInfo.innerHTML = `
-      🧾 <strong>Job ID:</strong> ${data.job_id}<br>
-      <strong>Backend:</strong> ${data.backend}<br>
-      <strong style="color:#e53935;">Server Execution Time:</strong> <span style="font-weight:700;color:#e53935;">${data.time_ms} ms</span><br>
-      <strong style="color:#1e88e5;">Total Elapsed Time:</strong> <span style="font-weight:700;color:#1e88e5;">${elapsedTime} ms</span>
-    `;
-        results.textContent = JSON.stringify(data.counts, null, 2);
-        drawHistogram(data.counts);
-      } catch (err) { results.textContent = 'Error: ' + err.message; jobInfo.textContent = 'Error'; }
-    });
-
-    let histogramChart = null;
-    function drawHistogram(counts) {
-      const ctx = document.getElementById('hist-canvas').getContext('2d');
-      const labels = Object.keys(counts);
-      const values = Object.values(counts);
-      if (histogramChart) histogramChart.destroy();
-      histogramChart = new Chart(ctx, { type: 'bar', data: { labels, datasets: [{ label: 'Counts', data: values, backgroundColor: 'rgba(138,79,255,0.7)' }] }, options: { scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } } });
-    }
-
-    initGrid();
   </script>
+
+  <!-- ================= SIMULATOR LOGIC ================= -->
+
   <script>
-    feather.replace();
-    // Mobile Toggle
-    // Mobile Toggle
-    const mobileBtn = document.getElementById('mobile-menu-btn');
-    if (mobileBtn) {
-      mobileBtn.addEventListener('click', () => {
-        document.getElementById('mobile-menu').classList.toggle('hidden');
-      });
+
+    let nQubits = 2, nSteps = 4, grid = [], chart;
+
+    function init() {
+
+      grid = [];
+
+      for (let r = 0; r < nQubits; r++)
+
+        grid.push(new Array(nSteps).fill(null));
+
+      render();
+
     }
+
+    function addQubit() {
+
+      grid.push(new Array(nSteps).fill(null));
+
+      nQubits++;
+
+      render();
+
+    }
+
+    function removeQubit() {
+
+      if (nQubits <= 1) return;
+
+      grid.pop();
+
+      nQubits--;
+
+      render();
+
+    }
+
+    function render() {
+
+      const c = document.getElementById("circuit");
+
+      c.innerHTML = "";
+
+      for (let r = 0; r < nQubits; r++) {
+
+        const line = document.createElement("div");
+
+        line.className = "circuit-line";
+
+        const label = document.createElement("div");
+
+        label.className = "qubit-label";
+
+        const btn = document.createElement("button");
+
+        btn.className = "qubit-btn";
+
+        btn.textContent = `q[${r}]`;
+
+        btn.onclick = () => replayQubit(r);
+
+        label.appendChild(btn);
+
+        line.appendChild(label);
+
+        const bar = document.createElement("div");
+
+        bar.className = "line-bar";
+
+        bar.dataset.row = r;
+
+        line.appendChild(bar);
+
+        for (let col = 0; col < nSteps; col++) {
+
+          const cell = grid[r][col];
+
+          if (!cell) continue;
+
+          const g = document.createElement("div");
+
+          g.className = "placed-gate";
+
+          g.style.left = col * 60 + "px";
+
+          if (cell.gate === "cx") {
+
+            g.classList.add(cell.role === "control" ? "gate-cx-control" : "gate-cx-target");
+
+            g.textContent = cell.role === "control" ? "●" : "⊕";
+
+          } else {
+
+            g.classList.add("gate-" + cell.gate);
+
+            g.textContent = cell.gate.toUpperCase();
+
+          }
+
+          g.onclick = () => { grid[r][col] = null; render(); };
+
+          bar.appendChild(g);
+
+        }
+
+        c.appendChild(line);
+
+      }
+
+      setupDrop();
+
+    }
+
+    document.querySelectorAll(".gate").forEach(g => {
+
+      g.addEventListener("dragstart", e => {
+
+        e.dataTransfer.setData("text/plain", g.dataset.gate);
+
+      });
+
+    });
+
+    function setupDrop() {
+
+      document.querySelectorAll(".line-bar").forEach(bar => {
+
+        bar.ondragover = e => e.preventDefault();
+
+        bar.ondrop = e => {
+
+          const gate = e.dataTransfer.getData("text/plain");
+
+          const row = +bar.dataset.row;
+
+          const col = Math.floor(e.offsetX / 60);
+
+          if (gate === "cx") {
+
+            const hasCtrl = grid.map(r => r[col]).some(c => c && c.role === "control");
+
+            grid[row][col] = { gate: "cx", role: hasCtrl ? "target" : "control" };
+
+          } else {
+
+            grid[row][col] = { gate };
+
+          }
+
+          render();
+
+        };
+
+      });
+
+    }
+
+    function buildPayload() {
+
+      const cells = [];
+
+      for (let r = 0; r < nQubits; r++)
+
+        for (let c = 0; c < nSteps; c++)
+
+          if (grid[r][c]) cells.push({ row: r, col: c, ...grid[r][c] });
+
+      return { nqubits: nQubits, nsteps: nSteps, cells };
+
+    }
+
+    document.getElementById("run").onclick = async () => {
+
+      const jobInfo = document.getElementById("job-info");
+
+      const results = document.getElementById("results");
+
+      jobInfo.textContent = "🚀 Submitting job...";
+
+      results.textContent = "Running...";
+
+      const start = performance.now(); // ⏱ start timer
+
+      const res = await fetch("http://localhost:5000/simulate", {
+
+        method: "POST",
+
+        headers: { "Content-Type": "application/json" },
+
+        body: JSON.stringify({
+
+          backend: backend.value,
+
+          shots: +shots.value,
+
+          circuit: buildPayload()
+
+        })
+
+      });
+
+      const data = await res.json();
+
+      const elapsed = (performance.now() - start).toFixed(2); // ⏱ elapsed time
+
+      jobInfo.innerHTML = `
+
+        🧾 <b>Job ID:</b> ${data.job_id ?? "local-sim"}<br>
+
+        🖥 <b>Backend:</b> ${data.backend ?? backend.value}<br>
+
+        ⏱ <b style="color:#43a047;">Elapsed (client):</b> ${elapsed} ms
+
+        ${data.time_ms ? `<br>⏱ <b style="color:#43a047;">Server:</b> ${data.time_ms} ms` : ""}
+
+    `;
+
+      results.textContent = JSON.stringify(data.counts, null, 2);
+
+      if (chart) chart.destroy();
+
+      chart = new Chart(hist, {
+
+        type: "bar",
+
+        data: {
+
+          labels: Object.keys(data.counts),
+
+          datasets: [{
+
+            data: Object.values(data.counts),
+
+            backgroundColor: "#c8a4ff"
+
+          }]
+
+        },
+
+        options: {
+
+          plugins: { legend: { display: false } }
+
+        }
+
+      });
+
+    };
+
+    function replayQubit(q) {
+
+      resetBloch();
+
+      isReplaySession = true;   // ✅ ADD THIS
+
+      let delay = 0;
+
+      for (let i = 0; i < nSteps; i++) {
+
+        const cell = grid[q][i];
+
+        if (!cell || cell.gate === "cx" || cell.gate === "measure") continue;
+
+        setTimeout(() => applyGate(cell.gate), delay += 850);
+
+      }
+
+    }
+
+    init();
+
   </script>
+
 </body>
 
 </html>

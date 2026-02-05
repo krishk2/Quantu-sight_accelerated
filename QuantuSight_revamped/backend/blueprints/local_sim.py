@@ -1,32 +1,20 @@
 from flask import Flask, render_template, request, jsonify
 from qiskit import QuantumCircuit
-from qiskit import QuantumCircuit
-try:
-    from qiskit_aer import AerSimulator
-    from qiskit_ibm_runtime.fake_provider import FakeManilaV2, FakeAthensV2, FakeJakartaV2
-    HAS_AER = True
-except ImportError:
-    AerSimulator = None
-    HAS_AER = False
-    # Mock fake backends if missing
-    FakeManilaV2 = FakeAthensV2 = FakeJakartaV2 = None
-
+from qiskit_aer import AerSimulator
 from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
 from qiskit_ibm_runtime import SamplerV2 as Sampler
+from qiskit_ibm_runtime.fake_provider import FakeManilaV2, FakeAthensV2, FakeJakartaV2
 import uuid
 import time
 
 app = Flask(__name__, template_folder='templates')
 
 # Map backend string -> backend object
-# Map backend string -> backend object
-FAKE_BACKENDS = {}
-if HAS_AER:
-    FAKE_BACKENDS = {
-        "fake_manila": FakeManilaV2,
-        "fake_athens": FakeAthensV2,
-        "fake_jakarta": FakeJakartaV2,
-    }
+FAKE_BACKENDS = {
+    "fake_manila": FakeManilaV2,
+    "fake_athens": FakeAthensV2,
+    "fake_jakarta": FakeJakartaV2,
+}
 def recognize_algorithm(qc: QuantumCircuit):
     """
     Analyze the QuantumCircuit to detect known quantum algorithms.

@@ -192,7 +192,9 @@
           class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Jobs</a>
         <a href="{{ url_for('local_sim') }}"
           class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Simulator</a>
-        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+        <a href="{{ url_for('calibration_page') }}"
+          class="text-sm font-medium text-gray-400 hover:text-white transition-colors">Calibration</a>
+        <a href="https://mlfrombusinessman.streamlit.app/" target="_blank"
           class="text-sm font-medium text-gray-400 hover:text-white transition-colors">ML Insights</a>
       </div>
 
@@ -241,7 +243,8 @@
         <a href="{{ url_for('dashboard') }}" class="text-gray-400 hover:text-white font-medium">Dashboard</a>
         <a href="{{ url_for('quantum_jobs') }}" class="text-gray-400 hover:text-white font-medium">Jobs</a>
         <a href="{{ url_for('local_sim') }}" class="text-gray-400 hover:text-white font-medium">Simulator</a>
-        <a href="https://mlpredictionbystark.streamlit.app/" target="_blank"
+        <a href="{{ url_for('calibration_page') }}" class="text-gray-400 hover:text-white font-medium">Calibration</a>
+        <a href="https://mlfrombusinessman.streamlit.app/" target="_blank"
           class="text-gray-400 hover:text-white font-medium">ML Insights</a>
         {% if user %}
         <div class="border-t border-white/10 pt-4 mt-2 flex items-center justify-between">
@@ -354,8 +357,6 @@
           Real-time metrics for:
         </p>
         <div class="flex flex-wrap gap-2 relative z-10">
-          <a href="/calibration/ibm_torino"
-            class="px-3 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold hover:bg-cyan-500/30 transition">Torino</a>
           <a href="/calibration/ibm_fez"
             class="px-3 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold hover:bg-cyan-500/30 transition">Fez</a>
           <a href="/calibration/ibm_marrakesh"
