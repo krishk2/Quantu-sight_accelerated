@@ -617,6 +617,7 @@
         const loader = document.getElementById("loader");
         if (loader && !loader.classList.contains('hidden')) {
           loader.style.opacity = '0';
+          loader.style.pointerEvents = 'none'; // CRITICAL Fix: Prevent invisible loader from blocking clicks
           setTimeout(() => loader.classList.add('hidden'), 500);
         }
 
