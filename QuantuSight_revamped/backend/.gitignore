@@ -1,5 +1,4 @@
+client_secret.json
 .env
-cache/
-.venv/
 __pycache__/
 *.pyc
